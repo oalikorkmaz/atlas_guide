@@ -802,3 +802,51 @@ body.sidebar-open .map-wrapper {
   text-align: center;
   margin-top: 10px;
 }
+
+/* ---------- LEAFLET-SEARCH PLUGIN CUSTOMIZATION ---------- */
+.leaflet-search-container {
+  z-index: 1100;
+}
+
+/* Tema uyumu */
+.leaflet-search-input {
+  background: var(--ink-panel) !important;
+  color: var(--ivory) !important;
+  border-color: var(--line) !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  padding: 10px 14px !important;
+}
+
+.leaflet-search-input:focus {
+  border-color: var(--gold) !important;
+  box-shadow: 0 0 15px rgba(232, 184, 75, 0.3) !important;
+}
+
+.leaflet-search-popup {
+  background: var(--ink-panel) !important;
+  border-color: var(--line) !important;
+  border-radius: 10px !important;
+  max-width: 350px;
+  max-height: 300px;
+}
+
+.leaflet-search-popup li {
+  color: var(--ivory) !important;
+  border-color: var(--line) !important;
+  padding: 10px 12px !important;
+  font-size: 13px !important;
+}
+
+.leaflet-search-popup li:hover,
+.leaflet-search-popup li.selected {
+  background: rgba(232, 184, 75, 0.15) !important;
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  .leaflet-search-popup {
+    max-width: 85vw;
+    font-size: 12px;
+  }
+}

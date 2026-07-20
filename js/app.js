@@ -1,7 +1,7 @@
 /* ============================================================
    ATLAS REHBER — Uygulama Mantığı
    3D Küre : CesiumJS  (ion token GEREKMEZ — ücretsiz Esri uydu katmanı)
-   2D Harita: Leaflet   (OpenStreetMap altlığı)
+   2D Harita: Leaflet   (OpenFreeMap vektör altlık, dil bazlı Latin etiketler)
    ============================================================ */
 
 "use strict";
@@ -210,6 +210,7 @@ let cesiumRouteDataSource = null;
 let currentLevel = "country"; // "country" | "city"
 let leafletCityLayer = null;
 let leafletAttractionLayer = null;
+let maplibreMapInstance = null;
 let cesiumCityDataSource = null;
 let leafletCityPolygons = new Map();
 
@@ -377,6 +378,49 @@ function t(key) {
 function loc(field) {
   if (typeof field === "string") return field; // dil bağımsız alan
   return field[currentLang] ?? field[DEFAULT_LANG];
+}
+
+// 2D harita altlığı: seçilen dile göre Latin alfabesi öncelikli etiket ifadesi
+function getMapLabelTextField(lang, { roadsOnly = false } = {}) {
+  const primary = lang === "tr" ? "name:tr" : "name:en";
+  const latinOnly = [
+    "coalesce",
+    ["get", primary],
+    ["get", "name:en"],
+    ["get", "name:latin"],
+    ["get", "int_name"],
+    ["get", "ref"],
+  ];
+  if (roadsOnly) return latinOnly;
+
+  const withLocalFallback = [
+    "coalesce",
+    ["get", primary],
+    ["get", "name:en"],
+    ["get", "name:latin"],
+    ["get", "int_name"],
+    ["get", "name"],
+    ["get", "ref"],
+  ];
+  // name:nonlatin varsa (Japonca, Arapça vb.) ham "name"e düşme
+  return ["case", ["has", "name:nonlatin"], latinOnly, withLocalFallback];
+}
+
+function isRoadLabelLayer(layerId) {
+  return /^highway-name|^waterway_line_label|^water_name_line_label/.test(layerId);
+}
+
+// OpenFreeMap vektör katmanlarındaki coğrafi etiketleri güncelle (kalkan/ref katmanları hariç)
+function updateBaseMapLabels(lang) {
+  const map = maplibreMapInstance;
+  if (!map || !map.isStyleLoaded()) return;
+
+  for (const layer of map.getStyle().layers) {
+    if (layer.type !== "symbol" || !layer.layout?.["text-field"]) continue;
+    if (/shield|road_shield/i.test(layer.id)) continue;
+    const textField = getMapLabelTextField(lang, { roadsOnly: isRoadLabelLayer(layer.id) });
+    map.setLayoutProperty(layer.id, "text-field", textField);
+  }
 }
 
 // Panelde açık olan mekan — dil değişince içerik yeniden çizilir
@@ -910,7 +954,7 @@ function flyToAttraction(att) {
 }
 
 /* ------------------------------------------------------------
-   2) LEAFLET — 2D HARİTA (OpenStreetMap)
+   2) LEAFLET — 2D HARİTA (OpenFreeMap vektör altlık)
    ------------------------------------------------------------ */
 
 const leafletMap = L.map("leaflet-container", {
@@ -923,11 +967,15 @@ const leafletMap = L.map("leaflet-container", {
 // Zoom kontrolünü sağ alta al (sol üst, görünüm butonlarına ayrılmıştır)
 L.control.zoom({ position: "bottomright" }).addTo(leafletMap);
 
-// Standart OSM karo katmanı — atıf (attribution) lisans gereğidir
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları',
+// Vektör altlık — EN/TR seçimine göre Latin etiketler (API anahtarı gerekmez)
+const leafletBaseGlLayer = L.maplibreGL({
+  style: "https://tiles.openfreemap.org/styles/liberty",
 }).addTo(leafletMap);
+
+leafletBaseGlLayer.getMaplibreMap().on("load", () => {
+  maplibreMapInstance = leafletBaseGlLayer.getMaplibreMap();
+  updateBaseMapLabels(currentLang);
+});
 
 // Aynı canvas pinleri Leaflet tarafında divIcon olarak kullan.
 // Dış div hover animasyonunu taşır (Leaflet konum için transform
@@ -1233,6 +1281,9 @@ function applyLanguage(lang) {
     }
   });
 
+  // 2D harita altlığı coğrafi etiketleri (Tokyo → Latin, vb.)
+  updateBaseMapLabels(lang);
+
   // Bucket listesi panelini dile göre güncelle
   updateBucketUI();
 
@@ -1314,3 +1365,92 @@ el.btnResetRoute.addEventListener("click", () => {
 
 // Açılışta kayıtlı (veya varsayılan İngilizce) dili uygula
 applyLanguage(currentLang);
+
+/* ============================================================
+   MAP-BASED SEARCH WITH NOMINATIM (OpenStreetMap Geocoding)
+   Real-time location search on Leaflet 2D map
+   ============================================================ */
+
+function initializeMapSearch() {
+  if (typeof leafletMap === 'undefined') return;
+
+  const searchLayer = L.layerGroup().addTo(leafletMap);
+  const searchWrapper = document.createElement('div');
+  searchWrapper.style.cssText = 'position:absolute;top:60px;left:50%;transform:translateX(-50%);z-index:1000;width:min(90vw,380px);';
+  
+  const searchInput = document.createElement('input');
+  searchInput.type = 'text';
+  searchInput.placeholder = t('searchPlaceholder') || 'Search locations...';
+  searchInput.style.cssText = 'width:100%;padding:8px 12px;border:1px solid #ffffff1f;background:#10182fe6;color:#f2efe6;border-radius:8px;font-family:"Manrope",sans-serif;font-size:13px;backdrop-filter:blur(14px);box-shadow:0 4px 12px rgba(5,8,21,0.5);';
+  
+  const resultsList = document.createElement('ul');
+  resultsList.style.cssText = 'position:absolute;top:40px;left:0;right:0;background:#10182fe6;border:1px solid #ffffff1f;border-radius:8px;max-height:300px;overflow-y:auto;list-style:none;margin:8px 0 0 0;padding:0;display:none;backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(5,8,21,0.6);';
+  
+  searchWrapper.appendChild(searchInput);
+  searchWrapper.appendChild(resultsList);
+  leafletMap.getContainer().appendChild(searchWrapper);
+
+  let searchTimeout;
+  searchInput.addEventListener('input', (e) => {
+    clearTimeout(searchTimeout);
+    const query = e.target.value.trim();
+    if (query.length < 2) {
+      resultsList.style.display = 'none';
+      searchLayer.clearLayers();
+      return;
+    }
+    searchTimeout = setTimeout(() => searchNominatim(query, searchLayer, resultsList, leafletMap, searchInput), 400);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!searchWrapper.contains(e.target)) resultsList.style.display = 'none';
+  });
+}
+
+function searchNominatim(query, layer, list, map, input) {
+  // Daha güçlü sorgu: type=city + deduplicate
+  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=10&type=city&extratags=1`;
+  list.innerHTML = '';
+  layer.clearLayers();
+
+  fetch(url)
+    .then(r => r.json())
+    .then(results => {
+      // Garip sonuçları (çok kısa adlar, düşük importance) filtrele
+      const filtered = results.filter(r => 
+        r.name && r.name.length >= 3 && r.importance > 0.4
+      ).slice(0, 5);  // maksimum 5 sonuç
+      
+      if (!filtered.length) {
+        const li = document.createElement('li');
+        li.style.cssText = 'padding:12px;text-align:center;color:#b9bdcf;font-size:12px;';
+        li.textContent = 'No results found';
+        list.appendChild(li);
+        list.style.display = 'block';
+        return;
+      }
+      list.style.display = 'block';
+      filtered.forEach(r => {
+        const lat = parseFloat(r.lat);
+        const lon = parseFloat(r.lon);
+        L.circleMarker([lat, lon], {radius:8,fillColor:'#e8b84b',color:'#f2efe6',weight:2,opacity:0.9,fillOpacity:0.7})
+          .bindPopup(`<strong>${r.name}</strong><br><small>${r.type}</small>`)
+          .addTo(layer);
+        const li = document.createElement('li');
+        li.style.cssText = 'padding:10px 12px;border-bottom:1px solid #ffffff0a;cursor:pointer;color:#f2efe6;font-size:13px;font-weight:500;transition:background 160ms;';
+        li.textContent = r.name;
+        li.addEventListener('mouseover', () => li.style.background = 'rgba(232, 184, 75, 0.1)');
+        li.addEventListener('mouseout', () => li.style.background = 'transparent');
+        li.addEventListener('click', () => {
+          map.flyTo([lat, lon], 13, { duration: 1.2 });
+          list.style.display = 'none';
+          input.value = '';
+          layer.clearLayers();
+        });
+        list.appendChild(li);
+      });
+    })
+    .catch(e => console.log('Search error:', e));
+}
+
+setTimeout(() => { if (typeof leafletMap !== 'undefined') initializeMapSearch(); }, 1000);

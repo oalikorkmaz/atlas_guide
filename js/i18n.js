@@ -34,6 +34,8 @@ const UI_STRINGS = {
     backToCities: "← Back to Cities",
     attractionsTitle: "Attractions to Visit",
     backToAttractions: "← Back to Attractions",
+    searchPlaceholder: "Search destinations, cities...",
+    searchEmpty: "No results found. Try a different search.",
   },
   tr: {
     appTitle: "Atlas Rehber — Dünya Gezi Rehberi ve Rota Planlayıcı",
@@ -59,5 +61,7 @@ const UI_STRINGS = {
     backToCities: "← Şehirlere Dön",
     attractionsTitle: "Gezilecek Noktalar",
     backToAttractions: "← Gezilecek Yerlere Dön",
+    searchPlaceholder: "Şehir, gezi yeri ara...",
+    searchEmpty: "Sonuç bulunamadı. Farklı bir arama deneyin.",
   },
 };
