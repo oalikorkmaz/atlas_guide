@@ -1366,6 +1366,8 @@ el.btnResetRoute.addEventListener("click", () => {
 // Açılışta kayıtlı (veya varsayılan İngilizce) dili uygula
 applyLanguage(currentLang);
 
+
+
 /* ============================================================
    MAP-BASED SEARCH WITH NOMINATIM (OpenStreetMap Geocoding)
    Real-time location search on Leaflet 2D map
