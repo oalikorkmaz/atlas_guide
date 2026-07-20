@@ -200,7 +200,8 @@ const el = {
 };
 
 // Aktif görünüm modu: "3d" | "2d"
-let activeMode = "3d";
+let activeMode = "2d";
+let viewer = null;
 
 // Rota çizim katmanları
 let leafletRouteLayer = null;
@@ -210,6 +211,9 @@ let cesiumRouteDataSource = null;
 let currentLevel = "country"; // "country" | "city"
 let leafletCityLayer = null;
 let leafletAttractionLayer = null;
+let leafletAdm1Layer = null;
+let activeCountry = null;
+let countryRegionRequestId = 0;
 let maplibreMapInstance = null;
 let cesiumCityDataSource = null;
 let leafletCityPolygons = new Map();
@@ -228,6 +232,9 @@ let activeCustomRoute = [];
 let leafletSubMarkers = new Map();
 let leafletCustomPolyline = null;
 let cesiumCustomPolylineEntity = null;
+let activeHeritageCountryId = null;
+let activeHeritageSelectionZoom = null;
+const SHOW_ATTRACTION_MAP_PINS = true;
 
 /* ------------------------------------------------------------
    0c) BUCKET LIST (GITMEK İSTİYORUM) YÖNETİMİ
@@ -267,9 +274,8 @@ function updateMapMarkersForBucket(placeId) {
   if (!place) return;
 
   // 2D: şehir sınırı etiketindeki kalp önekini güncelle
-  const layer = leafletCityPolygons.get(placeId);
-  if (layer) {
-    layer.setTooltipContent((isSaved ? "❤️ " : "") + loc(place.name));
+  if (hoveredCityId === placeId) {
+    cityHoverTooltip.setContent(cityTooltipText(place));
   }
 
   // 3D: şehir etiketi ayrı bir entity olarak "__label" son ekiyle tutulur
@@ -426,6 +432,7 @@ function updateBaseMapLabels(lang) {
 // Panelde açık olan mekan — dil değişince içerik yeniden çizilir
 let currentPlace = null;
 
+if (false) {
 /* ------------------------------------------------------------
    1) CESIUM — 3D KÜRE (token'sız kurulum)
    ------------------------------------------------------------ */
@@ -462,9 +469,9 @@ const viewer = new Cesium.Viewer("cesium-container", {
 viewer.scene.globe.enableLighting = false;
 viewer.scene.globe.showGroundAtmosphere = true;
 
-// Açılış kamerası: Türkiye'yi ortalayan uzay perspektifi
+// Açılış kamerası: dünya görünümü
 viewer.camera.setView({
-  destination: Cesium.Cartesian3.fromDegrees(32.0, 36.5, 14_000_000),
+  destination: Cesium.Cartesian3.fromDegrees(0, 20, 25_000_000),
 });
 
 // Şehir pinlerini gruplayacak DataSource'u ekle
@@ -482,7 +489,7 @@ function getBoundaryRings(geometry) {
 }
 
 DESTINATIONS.forEach((place) => {
-  if (!place.boundaryGeoJSON) return;
+  if (place.category === "country" && place.boundaryGeoJSON) {
 
   const rings = getBoundaryRings(place.boundaryGeoJSON.geometry);
 
@@ -504,6 +511,8 @@ DESTINATIONS.forEach((place) => {
     });
   });
 
+  }
+
   // Sınırların ortasında tek bir isim etiketi (koyu lacivert arka planlı, altın çerçeveli)
   cesiumCityDataSource.entities.add({
     id: `${place.id}__label`,
@@ -520,6 +529,7 @@ DESTINATIONS.forEach((place) => {
       outlineWidth: 1.5,
       style: Cesium.LabelStyle.FILL_AND_OUTLINE,
       heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+      show: false,
       disableDepthTestDistance: Number.POSITIVE_INFINITY
     }
   });
@@ -559,6 +569,7 @@ cesiumClick.setInputAction((movement) => {
 
 // --- Hover efekti (3D): imleç pin veya poligon üzerine gelince ---
 let hoveredEntity = null;
+let hoveredCityLabel = null;
 cesiumClick.setInputAction((movement) => {
   const picked = viewer.scene.pick(movement.endPosition);
   const entity = Cesium.defined(picked) && picked.id ? picked.id : null;
@@ -577,12 +588,23 @@ cesiumClick.setInputAction((movement) => {
 
   // Yeni öğeyi vurgula
   hoveredEntity = entity;
+  if (hoveredCityLabel) {
+    hoveredCityLabel.show = false;
+    hoveredCityLabel = null;
+  }
   if (hoveredEntity) {
     if (hoveredEntity.billboard) {
       hoveredEntity.billboard.scale = 1.18;
     }
     if (hoveredEntity.polygon) {
       hoveredEntity.polygon.material = Cesium.Color.fromCssColorString("#ffffff").withAlpha(0.35); // Hover'da beyaz parlat
+    }
+    const cityIdProp = hoveredEntity.properties && hoveredEntity.properties.cityId;
+    const cityId = cityIdProp && cityIdProp.getValue();
+    const labelEntity = cityId && cesiumCityDataSource.entities.getById(`${cityId}__label`);
+    if (labelEntity && labelEntity.label) {
+      labelEntity.label.show = true;
+      hoveredCityLabel = labelEntity.label;
     }
   }
   viewer.canvas.style.cursor = hoveredEntity ? "pointer" : "default";
@@ -600,6 +622,7 @@ function cesiumFlyTo(place) {
     duration: 2.6,
   });
 }
+}
 
 // Auto-resize maps when their containers change size
 const resizeObserver = new ResizeObserver(() => {
@@ -610,7 +633,6 @@ const resizeObserver = new ResizeObserver(() => {
     leafletMap.invalidateSize();
   }
 });
-resizeObserver.observe(el.cesiumBox);
 resizeObserver.observe(el.leafletBox);
 
 /* ------------------------------------------------------------
@@ -626,11 +648,16 @@ function toggleLevel(level, place = null) {
     if (leafletAttractionLayer) {
       leafletAttractionLayer.clearLayers();
     }
+    if (leafletAdm1Layer) {
+      leafletAdm1Layer.clearLayers();
+      leafletMap.removeLayer(leafletAdm1Layer);
+    }
+    activeCountry = null;
+    activeHeritageCountryId = null;
+    activeHeritageSelectionZoom = null;
 
     // 2. Şehir pinlerini göster
-    if (leafletCityLayer) {
-      leafletMap.addLayer(leafletCityLayer);
-    }
+    syncCityBoundaryVisibility();
     if (cesiumCityDataSource) {
       cesiumCityDataSource.show = true;
     }
@@ -638,11 +665,11 @@ function toggleLevel(level, place = null) {
     // 3. Uzaktan/Ülkeden bakış açısına uç
     if (activeMode === "3d") {
       viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(32.0, 36.5, 14_000_000),
+        destination: Cesium.Cartesian3.fromDegrees(0, 20, 25_000_000),
         duration: 1.8,
       });
     } else {
-      leafletMap.flyTo([38.5, 30.0], 5, { duration: 1.8 });
+      leafletMap.flyTo([20, 0], 2, { duration: 1.8 });
     }
 
     // 4. Paneli kapat
@@ -652,13 +679,15 @@ function toggleLevel(level, place = null) {
     if (leafletCityLayer) {
       leafletMap.removeLayer(leafletCityLayer);
     }
+    if (leafletAdm1Layer) {
+      leafletMap.removeLayer(leafletAdm1Layer);
+    }
     if (cesiumCityDataSource) {
       cesiumCityDataSource.show = false;
     }
 
     // 2. Gezilecek alt noktaları haritaya çiz
     drawLeafletAttractions(place);
-    drawCesiumAttractions(place);
 
     // 3. Paneli doldur ve kartları listele
     openSidebar(place);
@@ -688,6 +717,7 @@ function drawLeafletAttractions(place) {
   leafletSubMarkers.clear();
   leafletCustomPolyline = null;
 
+  if (!SHOW_ATTRACTION_MAP_PINS) return;
   if (!place.attractions || place.attractions.length === 0) return;
 
   place.attractions.forEach((att) => {
@@ -706,6 +736,9 @@ function drawLeafletAttractions(place) {
       .addTo(leafletAttractionLayer)
       .on("click", (e) => {
         L.DomEvent.stopPropagation(e);
+        if (currentLevel === "country") {
+          focusPlace(place);
+        }
         openAttractionDetail(att);
       });
 
@@ -723,6 +756,7 @@ function drawCesiumAttractions(place) {
     cesiumCustomPolylineEntity = null;
   }
 
+  if (!SHOW_ATTRACTION_MAP_PINS) return;
   if (!place.attractions || place.attractions.length === 0) return;
 
   cesiumRouteDataSource = new Cesium.CustomDataSource("attractions");
@@ -826,7 +860,7 @@ function redrawCustomRouteLines() {
   }
   leafletCustomPolyline = null;
 
-  if (activeCustomRoute.length > 1) {
+  if (activeCustomRoute.length > 1 && activeMode === "3d") {
     const latLngs = activeCustomRoute.map((item) => [item.lat, item.lng]);
     leafletCustomPolyline = L.polyline(latLngs, {
       color: "#e8b84b",
@@ -958,10 +992,11 @@ function flyToAttraction(att) {
    ------------------------------------------------------------ */
 
 const leafletMap = L.map("leaflet-container", {
-  center: [38.5, 30.0],
-  zoom: 5,
+  center: [20, 0],
+  zoom: 2,
   zoomControl: false,  // varsayılan sol üst kontrol butonlarımızla çakışıyor
   worldCopyJump: true, // yatay kaydırmada pinler kopyada da görünsün
+  renderer: L.canvas({ padding: 0.5 }),
 });
 
 // Zoom kontrolünü sağ alta al (sol üst, görünüm butonlarına ayrılmıştır)
@@ -999,28 +1034,141 @@ function getLeafletIcon(category) {
 // Şehir sınırlarını (poligonları) 2D haritaya ekle
 leafletCityLayer = L.layerGroup().addTo(leafletMap);
 leafletAttractionLayer = L.layerGroup().addTo(leafletMap);
+leafletAdm1Layer = L.layerGroup();
+
+// Tek, paylaşılan tooltip kullanmak hızlı hover sırasında eski etiketlerin
+// haritada kalmasını önler.
+const cityHoverTooltip = L.tooltip({
+  sticky: true,
+  direction: "top",
+  className: "leaflet-tooltip-own"
+});
+let hoveredCityId = null;
+
+function cityTooltipText(place) {
+  return (isBucketItem(place.id) ? "❤️ " : "") + loc(place.name);
+}
+
+function isPointInsideBoundary(lng, lat, boundary) {
+  const geometry = boundary?.geometry || boundary;
+  if (!geometry) return false;
+  const polygons = geometry.type === "MultiPolygon" ? geometry.coordinates : [geometry.coordinates];
+  return polygons.some((polygon) => {
+    const ring = polygon[0];
+    let inside = false;
+    for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
+      const [x1, y1] = ring[index];
+      const [x2, y2] = ring[previous];
+      const intersects = ((y1 > lat) !== (y2 > lat)) && (lng < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1);
+      if (intersects) inside = !inside;
+    }
+    return inside;
+  });
+}
+
+function drawCountryHeritagePins(place) {
+  leafletAttractionLayer.clearLayers();
+  leafletSubMarkers.clear();
+  activeHeritageCountryId = place.id;
+  resetCityBoundaryStyles();
+  showActiveCountryBoundary(place);
+
+  const iso3 = place.id.replace("country_", "").toUpperCase();
+  const landmarks = (WORLD_HERITAGE_BY_ISO3[iso3] || [])
+    .filter((landmark) => isPointInsideBoundary(landmark.lng, landmark.lat, place.boundaryGeoJSON));
+  const heritageGuide = { ...place, attractions: landmarks };
+
+  landmarks.forEach((landmark) => {
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="sub-pin">${getPinSvg(landmark.category || "antik")}</div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 28],
+    });
+    const marker = L.marker([landmark.lat, landmark.lng], {
+      icon,
+      title: loc(landmark.name),
+    }).addTo(leafletAttractionLayer).on("click", (event) => {
+      L.DomEvent.stopPropagation(event);
+      currentPlace = heritageGuide;
+      openAttractionDetail(landmark);
+    });
+    leafletSubMarkers.set(landmark.id, marker);
+  });
+}
+
+function cesiumFlyToCountry(place) {
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(place.lng, place.lat, 3_000_000),
+    duration: 1.6,
+  });
+}
+
+function showCityHoverTooltip(place, latlng) {
+  hoveredCityId = place.id;
+  cityHoverTooltip.setContent(cityTooltipText(place)).setLatLng(latlng);
+  if (!leafletMap.hasLayer(cityHoverTooltip)) {
+    cityHoverTooltip.addTo(leafletMap);
+  }
+}
+
+function hideCityHoverTooltip(place) {
+  if (hoveredCityId !== place.id) return;
+  hoveredCityId = null;
+  leafletMap.removeLayer(cityHoverTooltip);
+}
 
 DESTINATIONS.forEach((place) => {
-  if (place.boundaryGeoJSON) {
+  if (place.category === "country" && place.boundaryGeoJSON) {
     const geojsonLayer = L.geoJSON(place.boundaryGeoJSON, {
       style: {
         color: "#e8b84b",          // Altın çerçeve
         weight: 2,
         fillColor: "#e8b84b",      // Altın dolgu
-        fillOpacity: 0.15,
+        opacity: 0,
+        fillOpacity: 0,
         className: "city-boundary-polygon"
       },
       onEachFeature: (feature, layer) => {
         // Hover efektleri: kalınlık ve beyaz parlama
-        layer.on("mouseover", () => {
+        layer.on("mouseover", (event) => {
+          if (activeHeritageCountryId) {
+            if (place.id !== activeHeritageCountryId) {
+              layer.setStyle({
+                weight: 3,
+                opacity: 1,
+                fillOpacity: 0.12,
+                color: "#ffffff"
+              });
+              showCityHoverTooltip(place, event.latlng);
+            }
+            return;
+          }
           layer.setStyle({
             weight: 3.5,
-            fillOpacity: 0.35,
+            opacity: 1,
+            fillOpacity: 0.28,
             color: "#ffffff"
           });
+          showCityHoverTooltip(place, event.latlng);
+        });
+        layer.on("mousemove", (event) => {
+          if (activeHeritageCountryId) {
+            if (place.id !== activeHeritageCountryId) showCityHoverTooltip(place, event.latlng);
+            return;
+          }
+          showCityHoverTooltip(place, event.latlng);
         });
         layer.on("mouseout", () => {
+          if (activeHeritageCountryId) {
+            if (place.id !== activeHeritageCountryId) {
+              geojsonLayer.resetStyle(layer);
+              hideCityHoverTooltip(place);
+            }
+            return;
+          }
           geojsonLayer.resetStyle(layer);
+          hideCityHoverTooltip(place);
         });
         // Tıklayınca şehre odaklan
         layer.on("click", () => {
@@ -1028,20 +1176,240 @@ DESTINATIONS.forEach((place) => {
         });
       }
     })
-    .bindTooltip((isBucketItem(place.id) ? "❤️ " : "") + loc(place.name), {
-      permanent: true,
-      direction: "center",
-      className: "leaflet-tooltip-own" // sahibinden tarzı altın/koyu etiket
-    })
     .addTo(leafletCityLayer);
 
     leafletCityPolygons.set(place.id, geojsonLayer);
+  } else if (place.category === "country") {
+    // Küçük ada devletleri gibi sınır verisi eksik ülkeler için görünmez bir
+    // tıklama alanı bırak; siyah pin çizmeden ülkeye erişim korunur.
+    const fallbackHitArea = L.circleMarker([place.lat, place.lng], {
+      radius: 16,
+      opacity: 0,
+      fillOpacity: 0,
+      interactive: true,
+    })
+    .on("mousemove", (event) => {
+      if (!activeHeritageCountryId) showCityHoverTooltip(place, event.latlng);
+    })
+    .on("mouseout", () => {
+      if (!activeHeritageCountryId) hideCityHoverTooltip(place);
+    })
+    .on("click", () => focusPlace(place))
+    .addTo(leafletCityLayer);
+
+    leafletCityPolygons.set(place.id, fallbackHitArea);
   }
 });
+
+const CITY_BOUNDARY_INTERACTIVE_MAX_ZOOM = 9;
+const ATTRACTION_REVEAL_ZOOM = 11;
+const ATTRACTION_REVEAL_DISTANCE_METERS = 40_000;
+
+function getNearbyDestination() {
+  const center = leafletMap.getCenter();
+  let closestPlace = null;
+  let closestDistance = Infinity;
+
+  DESTINATIONS.forEach((place) => {
+    const distance = center.distanceTo([place.lat, place.lng]);
+    if (distance < closestDistance) {
+      closestPlace = place;
+      closestDistance = distance;
+    }
+  });
+
+  return closestDistance <= ATTRACTION_REVEAL_DISTANCE_METERS ? closestPlace : null;
+}
+
+function setCityBoundaryInteractivity(enabled) {
+  leafletCityPolygons.forEach((cityLayer) => {
+    const applyState = (layer) => {
+      if (layer.options) layer.options.interactive = enabled;
+      if (!enabled && cityLayer.resetStyle) cityLayer.resetStyle(layer);
+    };
+
+    if (cityLayer.eachLayer) {
+      cityLayer.eachLayer(applyState);
+    } else {
+      applyState(cityLayer);
+    }
+  });
+}
+
+function resetCityBoundaryStyles() {
+  leafletCityPolygons.forEach((cityLayer) => {
+    if (!cityLayer.resetStyle) return;
+    cityLayer.eachLayer((layer) => cityLayer.resetStyle(layer));
+  });
+}
+
+function showActiveCountryBoundary(place) {
+  const countryLayer = leafletCityPolygons.get(place.id);
+  if (!countryLayer?.eachLayer) return;
+
+  countryLayer.eachLayer((layer) => {
+    layer.setStyle({
+      color: "#e8b84b",
+      weight: 3.5,
+      opacity: 1,
+      fillColor: "#e8b84b",
+      fillOpacity: 0.16,
+    });
+  });
+}
+
+function clearActiveCountrySelection() {
+  activeHeritageCountryId = null;
+  activeHeritageSelectionZoom = null;
+  leafletAttractionLayer.clearLayers();
+  leafletSubMarkers.clear();
+  resetCityBoundaryStyles();
+  syncCityBoundaryVisibility();
+}
+
+function syncCityBoundaryVisibility() {
+  if (!leafletCityLayer) return;
+
+  if (activeHeritageCountryId) {
+    if (activeHeritageSelectionZoom !== null && leafletMap.getZoom() < activeHeritageSelectionZoom) {
+      clearActiveCountrySelection();
+      return;
+    }
+    leafletMap.addLayer(leafletCityLayer);
+    setCityBoundaryInteractivity(true);
+    if (hoveredCityId) {
+      hoveredCityId = null;
+      leafletMap.removeLayer(cityHoverTooltip);
+    }
+    return;
+  }
+
+  if (currentLevel === "country") {
+    leafletMap.addLayer(leafletCityLayer);
+    const boundariesInteractive = leafletMap.getZoom() < CITY_BOUNDARY_INTERACTIVE_MAX_ZOOM;
+    setCityBoundaryInteractivity(boundariesInteractive);
+    if (!boundariesInteractive && hoveredCityId) {
+      hoveredCityId = null;
+      leafletMap.removeLayer(cityHoverTooltip);
+    }
+  } else {
+    leafletMap.removeLayer(leafletCityLayer);
+    if (hoveredCityId) {
+      hoveredCityId = null;
+      leafletMap.removeLayer(cityHoverTooltip);
+    }
+  }
+
+  // İl merkezine yeterince yaklaşıldığında o ilin tarihî durağını göster.
+  // Örneğin Konya merkezinde Mevlânâ Müzesi pini otomatik olarak belirir.
+  if (currentLevel === "country") {
+    if (activeHeritageCountryId) return;
+    const nearbyPlace = leafletMap.getZoom() >= ATTRACTION_REVEAL_ZOOM ? getNearbyDestination() : null;
+    if (nearbyPlace) {
+      drawLeafletAttractions(nearbyPlace);
+    } else {
+      leafletAttractionLayer.clearLayers();
+      leafletSubMarkers.clear();
+    }
+  }
+}
+
+let mapLayerSyncQueued = false;
+function requestMapLayerSync() {
+  if (mapLayerSyncQueued) return;
+  mapLayerSyncQueued = true;
+  requestAnimationFrame(() => {
+    mapLayerSyncQueued = false;
+    syncCityBoundaryVisibility();
+  });
+}
+
+leafletMap.on("zoomend", requestMapLayerSync);
+leafletMap.on("moveend", requestMapLayerSync);
+syncCityBoundaryVisibility();
+
+async function openCountryRegions(place, origin = "cities") {
+  if (activeMode !== "2d") return false;
+
+  const iso3 = place.id.replace("country_", "").toUpperCase();
+  const requestId = ++countryRegionRequestId;
+  currentLevel = "regions";
+  activeCountry = place;
+  navOrigin = origin;
+  leafletCityLayer.remove();
+  leafletAttractionLayer.clearLayers();
+  leafletAdm1Layer.clearLayers();
+  openSidebar(place);
+
+  try {
+    const response = await fetch(`/api/countries/${iso3}/regions`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const regions = await response.json();
+    if (requestId !== countryRegionRequestId || activeCountry !== place) return false;
+    const regionLayer = L.geoJSON(regions, {
+      style: {
+        color: "#e8b84b",
+        weight: 1.4,
+        fillColor: "#e8b84b",
+        fillOpacity: 0.1,
+      },
+      onEachFeature: (feature, layer) => {
+        const region = feature.properties;
+        layer.bindTooltip(region.name, { sticky: true, className: "leaflet-tooltip-own" });
+        layer.on("mouseover", () => layer.setStyle({ color: "#ffffff", weight: 2.5, fillOpacity: 0.28 }));
+        layer.on("mouseout", () => regionLayer.resetStyle(layer));
+        layer.on("click", () => {
+          const center = layer.getBounds().getCenter();
+          const regionPlace = {
+            id: region.id,
+            name: { en: region.name, tr: region.name },
+            region: place.name,
+            category: "region",
+            lat: center.lat,
+            lng: center.lng,
+            image: place.image,
+            description: {
+              en: `${region.name} is an administrative region of ${loc(place.name)}.`,
+              tr: `${region.name}, ${loc(place.name)} ülkesinin idarî bölgelerinden biridir.`
+            },
+            attractions: [],
+            itinerary: []
+          };
+          focusPlace(regionPlace, "cities");
+        });
+      }
+    }).addTo(leafletAdm1Layer);
+
+    leafletAdm1Layer.addTo(leafletMap);
+    const bounds = regionLayer.getBounds();
+    if (bounds.isValid()) leafletMap.fitBounds(bounds, { padding: [28, 28], maxZoom: 6 });
+  } catch (error) {
+    console.error("ADM1 regions could not be loaded", error);
+    currentLevel = "country";
+    activeCountry = null;
+    leafletCityLayer.addTo(leafletMap);
+    syncCityBoundaryVisibility();
+  }
+
+  return true;
+}
 
 // Kamerayı yumuşak animasyonla noktaya kaydır (2D)
 function leafletFlyTo(place) {
   leafletMap.flyTo([place.lat, place.lng], 13, { duration: 1.8 });
+}
+
+function leafletFlyToCountry(place) {
+  const countryLayer = leafletCityPolygons.get(place.id);
+  const bounds = countryLayer && countryLayer.getBounds && countryLayer.getBounds();
+  if (bounds && bounds.isValid()) {
+    const targetZoom = Math.min(6, leafletMap.getBoundsZoom(bounds, false, L.point(28, 28)));
+    activeHeritageSelectionZoom = targetZoom;
+    leafletMap.flyToBounds(bounds, { padding: [28, 28], maxZoom: 6, duration: 1.4 });
+  } else {
+    activeHeritageSelectionZoom = 5;
+    leafletMap.flyTo([place.lat, place.lng], 5, { duration: 1.4 });
+  }
 }
 
 /* ------------------------------------------------------------
@@ -1170,7 +1538,7 @@ function closeSidebar() {
   el.sidebar.setAttribute("aria-hidden", "true");
   currentAttraction = null;
 
-  if (currentLevel === "city") {
+  if (currentLevel === "city" || currentLevel === "regions") {
     toggleLevel("country");
   } else {
     clearRoutes();
@@ -1192,6 +1560,16 @@ document.addEventListener("keydown", (e) => {
 // origin: "cities" (haritadan/şehir sınırından tıklandı) | "bucket" (Gezi Listem'den açıldı)
 // Bu, panelde "Şehirlere Dön" mü yoksa "Listeye Dön" mü gösterileceğini belirler.
 function focusPlace(place, origin = "cities") {
+  if (place.id.startsWith("country_")) {
+    leafletMap.addLayer(leafletCityLayer);
+    drawCountryHeritagePins(place);
+    if (activeMode === "3d") {
+      cesiumFlyToCountry(place);
+    } else {
+      leafletFlyToCountry(place);
+    }
+    return;
+  }
   navOrigin = origin;
   toggleLevel("city", place);
 
@@ -1222,8 +1600,6 @@ function setMode(mode) {
   }
 }
 
-el.btn3d.addEventListener("click", () => setMode("3d"));
-el.btn2d.addEventListener("click", () => setMode("2d"));
 
 /* ------------------------------------------------------------
    6) DİL DEĞİŞTİRME (i18n)
@@ -1242,8 +1618,6 @@ function applyLanguage(lang) {
   // Statik arayüz metinleri
   el.brandName.textContent = t("brandName");
   el.brandTag.textContent = t("tagline");
-  el.label3d.textContent = t("view3d");
-  el.label2d.textContent = t("view2d");
   el.dirLabel.textContent = t("directions");
   el.routeTitle.textContent = t("routeTitle");
   el.sidebarX.setAttribute("aria-label", t("closePanel"));
@@ -1275,9 +1649,8 @@ function applyLanguage(lang) {
 
   // 2D sınır poligon etiketleri
   DESTINATIONS.forEach((place) => {
-    const layer = leafletCityPolygons.get(place.id);
-    if (layer) {
-      layer.setTooltipContent((isBucketItem(place.id) ? "❤️ " : "") + loc(place.name));
+    if (hoveredCityId === place.id) {
+      cityHoverTooltip.setContent(cityTooltipText(place));
     }
   });
 
@@ -1297,7 +1670,6 @@ function applyLanguage(lang) {
 
     // Alt noktaları ve çizimleri yeniden çizerek dil güncellenmesini sağla
     drawLeafletAttractions(currentPlace);
-    drawCesiumAttractions(currentPlace);
 
     activeCustomRoute.forEach((att) => {
       updateAttractionVisuals(att);
@@ -1371,6 +1743,21 @@ applyLanguage(currentLang);
    Real-time location search on Leaflet 2D map
    ============================================================ */
 
+// Nominatim kısmi sorguları ("tok" gibi) her zaman sonuçlandırmaz. Bu liste,
+// kullanıcı yazarken sık aranan şehirleri anında önermek için kullanılır.
+const QUICK_CITY_SUGGESTIONS = [
+  { name: 'Tokyo', lat: 35.6762, lon: 139.6503, type: 'city' },
+  { name: 'Istanbul', lat: 41.0082, lon: 28.9784, type: 'city' },
+  { name: 'Paris', lat: 48.8566, lon: 2.3522, type: 'city' },
+  { name: 'Rome', lat: 41.9028, lon: 12.4964, type: 'city' },
+  { name: 'London', lat: 51.5072, lon: -0.1276, type: 'city' },
+  { name: 'New York', lat: 40.7128, lon: -74.0060, type: 'city' },
+  { name: 'Barcelona', lat: 41.3874, lon: 2.1686, type: 'city' },
+  { name: 'Berlin', lat: 52.5200, lon: 13.4050, type: 'city' },
+  { name: 'Amsterdam', lat: 52.3676, lon: 4.9041, type: 'city' },
+  { name: 'Dubai', lat: 25.2048, lon: 55.2708, type: 'city' }
+];
+
 function initializeMapSearch() {
   if (typeof leafletMap === 'undefined') return;
 
@@ -1399,11 +1786,50 @@ function initializeMapSearch() {
       searchLayer.clearLayers();
       return;
     }
+    renderSearchResults(getQuickSuggestions(query), searchLayer, resultsList, leafletMap, searchInput);
     searchTimeout = setTimeout(() => searchNominatim(query, searchLayer, resultsList, leafletMap, searchInput), 400);
   });
 
   document.addEventListener('click', (e) => {
     if (!searchWrapper.contains(e.target)) resultsList.style.display = 'none';
+  });
+}
+
+function getQuickSuggestions(query) {
+  const normalizedQuery = query.toLocaleLowerCase('tr-TR');
+  return QUICK_CITY_SUGGESTIONS.filter(place =>
+    place.name.toLocaleLowerCase('tr-TR').startsWith(normalizedQuery)
+  );
+}
+
+function renderSearchResults(results, layer, list, map, input) {
+  list.innerHTML = '';
+  layer.clearLayers();
+
+  if (!results.length) {
+    list.style.display = 'none';
+    return;
+  }
+
+  list.style.display = 'block';
+  results.slice(0, 5).forEach(r => {
+    const lat = parseFloat(r.lat);
+    const lon = parseFloat(r.lon);
+    L.circleMarker([lat, lon], {radius:8,fillColor:'#e8b84b',color:'#f2efe6',weight:2,opacity:0.9,fillOpacity:0.7})
+      .bindPopup(`<strong>${r.name}</strong><br><small>${r.type}</small>`)
+      .addTo(layer);
+    const li = document.createElement('li');
+    li.style.cssText = 'padding:10px 12px;border-bottom:1px solid #ffffff0a;cursor:pointer;color:#f2efe6;font-size:13px;font-weight:500;transition:background 160ms;';
+    li.textContent = r.name;
+    li.addEventListener('mouseover', () => li.style.background = 'rgba(232, 184, 75, 0.1)');
+    li.addEventListener('mouseout', () => li.style.background = 'transparent');
+    li.addEventListener('click', () => {
+      map.flyTo([lat, lon], 13, { duration: 1.2 });
+      list.style.display = 'none';
+      input.value = '';
+      layer.clearLayers();
+    });
+    list.appendChild(li);
   });
 }
 
@@ -1416,12 +1842,16 @@ function searchNominatim(query, layer, list, map, input) {
   fetch(url)
     .then(r => r.json())
     .then(results => {
+      // Kullanıcı bu sırada yeni bir şey yazdıysa eski isteğin sonucu gösterilmez.
+      if (input.value.trim() !== query) return;
       // Garip sonuçları (çok kısa adlar, düşük importance) filtrele
       const filtered = results.filter(r => 
         r.name && r.name.length >= 3 && r.importance > 0.4
       ).slice(0, 5);  // maksimum 5 sonuç
       
       if (!filtered.length) {
+        // Yerel öneri zaten görünüyorsa dış servisin boş yanıtı onu silmesin.
+        if (getQuickSuggestions(query).length) return;
         const li = document.createElement('li');
         li.style.cssText = 'padding:12px;text-align:center;color:#b9bdcf;font-size:12px;';
         li.textContent = 'No results found';
@@ -1429,26 +1859,7 @@ function searchNominatim(query, layer, list, map, input) {
         list.style.display = 'block';
         return;
       }
-      list.style.display = 'block';
-      filtered.forEach(r => {
-        const lat = parseFloat(r.lat);
-        const lon = parseFloat(r.lon);
-        L.circleMarker([lat, lon], {radius:8,fillColor:'#e8b84b',color:'#f2efe6',weight:2,opacity:0.9,fillOpacity:0.7})
-          .bindPopup(`<strong>${r.name}</strong><br><small>${r.type}</small>`)
-          .addTo(layer);
-        const li = document.createElement('li');
-        li.style.cssText = 'padding:10px 12px;border-bottom:1px solid #ffffff0a;cursor:pointer;color:#f2efe6;font-size:13px;font-weight:500;transition:background 160ms;';
-        li.textContent = r.name;
-        li.addEventListener('mouseover', () => li.style.background = 'rgba(232, 184, 75, 0.1)');
-        li.addEventListener('mouseout', () => li.style.background = 'transparent');
-        li.addEventListener('click', () => {
-          map.flyTo([lat, lon], 13, { duration: 1.2 });
-          list.style.display = 'none';
-          input.value = '';
-          layer.clearLayers();
-        });
-        list.appendChild(li);
-      });
+      renderSearchResults(filtered, layer, list, map, input);
     })
     .catch(e => console.log('Search error:', e));
 }

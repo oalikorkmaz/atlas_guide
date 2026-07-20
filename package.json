@@ -1,0 +1,10 @@
+{
+  "name": "atlas-guide",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "build:world": "node scripts/build-world-data.js",
+    "build:heritage": "node scripts/build-world-heritage-data.js"
+  }
+}

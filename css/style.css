@@ -39,7 +39,7 @@ html, body {
   color: var(--ivory);
 }
 
-/* ---------- Harita katmanları (Cesium / Leaflet geçişi) ---------- */
+/* ---------- Harita katmanı ---------- */
 .map-wrapper {
   position: absolute;
   left: 0;
@@ -55,13 +55,7 @@ body.sidebar-open .map-wrapper {
 .map-layer {
   position: absolute;
   inset: 0;
-  visibility: hidden;         /* gizli mod: yer kaplar ama görünmez  */
 }
-.map-layer.is-visible { visibility: visible; }
-
-/* Cesium'un varsayılan kredi çubuğunu küçült (tamamen gizlemek lisansa aykırıdır) */
-.cesium-viewer-bottom { opacity: 0.55; font-size: 10px; }
-.cesium-widget-credits { filter: grayscale(1); }
 
 /* Leaflet koyu tema uyumu */
 #leaflet-container { background: #0d1224; }

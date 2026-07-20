@@ -4,11 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Atlas Guide — World Travel Guide &amp; Route Planner</title>
-  <meta name="description" content="Free and open source: an interactive travel guide on a 3D globe (CesiumJS) and 2D map (Leaflet)." />
-
-  <!-- ============ CesiumJS (3D Globe) — free CDN, NO ion token required ============ -->
-  <script src="https://cesium.com/downloads/cesiumjs/releases/1.119/Build/Cesium/Cesium.js"></script>
-  <link href="https://cesium.com/downloads/cesiumjs/releases/1.119/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
+  <meta name="description" content="Free and open source: an interactive world travel guide and route planner." />
 
   <!-- ============ Leaflet (2D Map) — open source ============ -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -32,11 +28,7 @@
 <body>
 
   <div id="map-wrapper" class="map-wrapper">
-    <!-- ================= MAP CONTAINERS ================= -->
-    <!-- 3D Globe (active by default) -->
-    <div id="cesium-container" class="map-layer is-visible" aria-label="3D world globe"></div>
-    <!-- 2D Map (hidden initially) -->
-    <div id="leaflet-container" class="map-layer" aria-label="2D world map"></div>
+    <div id="leaflet-container" class="map-layer" aria-label="World map"></div>
 
     <!-- ================= BRAND ================= -->
     <header class="brand">
@@ -46,24 +38,6 @@
         <p id="brand-tagline">World travel guide &amp; route planner</p>
       </div>
     </header>
-
-    <!-- ================= TOP-LEFT VIEW CONTROLS ================= -->
-    <nav class="controls" aria-label="Map view controls">
-      <div class="controls__group" role="group" aria-label="View mode">
-        <button id="btn-3d" class="controls__btn is-active" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/>
-          </svg>
-          <span id="label-3d">3D Globe View</span>
-        </button>
-        <button id="btn-2d" class="controls__btn" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>
-          </svg>
-          <span id="label-2d">2D Map View</span>
-        </button>
-      </div>
-    </nav>
 
     <!-- ================= TOP-RIGHT CONTROLS ================= -->
     <div class="top-right-wrapper">
@@ -194,9 +168,11 @@
     </div>
   </aside>
 
-  <!-- App scripts: i18n first, then data, then map logic -->
+  <!-- App scripts: i18n first, then the generated 81-province data, then map logic -->
   <script src="js/i18n.js"></script>
-  <script src="js/data.js"></script>
+  <script src="js/turkiye-81-data.js"></script>
+  <script src="js/world-data.js"></script>
+  <script src="js/world-heritage-data.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,116 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const appSource = fs.readFileSync(path.join(__dirname, "..", "js", "app.js"), "utf8");
+const htmlSource = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+const serverSource = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
+const worldBuildSource = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-world-data.js"), "utf8");
+
+test("city-boundary interactivity never disables the shared canvas element", () => {
+  assert.equal(appSource.includes("element.style.pointerEvents"), false);
+});
+
+test("failed ADM1 loads restore the country layer", () => {
+  const catchBlock = appSource.match(/catch \(error\) \{([\s\S]*?)\n  \}\n\n  return true;/)?.[1] || "";
+  assert.match(catchBlock, /leafletCityLayer\.addTo\(leafletMap\)/);
+});
+
+test("countries without a polygon retain an invisible click target", () => {
+  assert.match(appSource, /L\.circleMarker\(\[place\.lat, place\.lng\]/);
+});
+
+test("ADM1 endpoint prefers the source's simplified geometry", () => {
+  assert.match(serverSource, /simplifiedGeometryGeoJSON \|\| metadata\?\.gjDownloadURL/);
+});
+
+test("country selection has an explicit country route", () => {
+  assert.match(appSource, /if \(place\.id\.startsWith\("country_"\)\)/);
+});
+
+test("only country boundaries are drawn in the global map layer", () => {
+  assert.match(appSource, /if \(place\.category === "country" && place\.boundaryGeoJSON\)/);
+});
+
+test("world generation includes Turkey as a country boundary", () => {
+  assert.doesNotMatch(worldBuildSource, /country\.cca3 !== "TUR"/);
+});
+
+test("country click only focuses the country and does not load ADM1 regions", () => {
+  const focusPlaceBlock = appSource.match(/function focusPlace\([\s\S]*?function setMode/)?.[0] || "";
+  assert.doesNotMatch(focusPlaceBlock, /openCountryRegions/);
+  assert.match(focusPlaceBlock, /leafletFlyToCountry\(place\)/);
+});
+
+test("historical attraction pins remain enabled", () => {
+  assert.match(appSource, /const SHOW_ATTRACTION_MAP_PINS = true;/);
+});
+
+test("the page loads only the Leaflet map engine", () => {
+  assert.doesNotMatch(htmlSource, /cesium\.com\/downloads\/cesiumjs/i);
+  assert.doesNotMatch(htmlSource, /id="cesium-container"/);
+  assert.doesNotMatch(htmlSource, /id="btn-3d"/);
+  assert.match(htmlSource, /id="leaflet-container"/);
+});
+
+test("application starts in Leaflet-only mode", () => {
+  assert.match(appSource, /let activeMode = "2d";/);
+  assert.doesNotMatch(appSource, /btn3d\.addEventListener/);
+  assert.doesNotMatch(appSource, /btn2d\.addEventListener/);
+});
+
+test("country selection draws only that country's heritage pins", () => {
+  assert.match(appSource, /function drawCountryHeritagePins\(place\)/);
+  assert.match(appSource, /WORLD_HERITAGE_BY_ISO3\[iso3\] \|\| \[\]/);
+  assert.match(appSource, /drawCountryHeritagePins\(place\);/);
+});
+
+test("switching countries clears the previous country's hover outline", () => {
+  const heritageBlock = appSource.slice(appSource.indexOf("function drawCountryHeritagePins"), appSource.indexOf("function showCityHoverTooltip"));
+  assert.match(heritageBlock, /resetCityBoundaryStyles\(\);/);
+  assert.match(heritageBlock, /showActiveCountryBoundary\(place\);/);
+  assert.match(appSource, /function resetCityBoundaryStyles\(\)/);
+  assert.match(appSource, /function showActiveCountryBoundary\(place\)/);
+  assert.match(appSource, /color: "#e8b84b"/);
+});
+
+test("country heritage pins survive map movement after country selection", () => {
+  assert.match(appSource, /let activeHeritageCountryId = null;/);
+  const syncBlock = appSource.match(/function syncCityBoundaryVisibility\(\) \{[\s\S]*?\n}\r?\n\r?\nlet mapLayerSyncQueued/)?.[0] || "";
+  assert.match(syncBlock, /if \(activeHeritageCountryId\) \{[\s\S]*?leafletMap\.addLayer\(leafletCityLayer\)[\s\S]*?return;/);
+});
+
+test("only countries receive invisible fallback click targets", () => {
+  assert.match(appSource, /else if \(place\.category === "country"\) \{/);
+});
+
+test("country heritage pins are restricted to the selected country boundary", () => {
+  assert.match(appSource, /function isPointInsideBoundary\(lng, lat, boundary\)/);
+  assert.match(appSource, /filter\(\(landmark\) => isPointInsideBoundary\(landmark\.lng, landmark\.lat, place\.boundaryGeoJSON\)\)/);
+});
+
+test("selecting a country keeps invisible country hit targets active", () => {
+  const focusBlock = appSource.slice(appSource.indexOf("function focusPlace"), appSource.indexOf("function setMode"));
+  assert.match(focusBlock, /leafletMap\.addLayer\(leafletCityLayer\)/);
+});
+
+test("heritage mode keeps invisible country hit targets after map movement", () => {
+  const syncBlock = appSource.slice(appSource.indexOf("function syncCityBoundaryVisibility"), appSource.indexOf("let mapLayerSyncQueued"));
+  assert.match(syncBlock, /if \(activeHeritageCountryId\) \{[\s\S]*?leafletMap\.addLayer\(leafletCityLayer\)[\s\S]*?setCityBoundaryInteractivity\(true\)[\s\S]*?return;/);
+});
+
+test("hovering another country reveals only its boundary while a country is selected", () => {
+  assert.match(appSource, /if \(activeHeritageCountryId\) \{\s*if \(place\.id !== activeHeritageCountryId\) \{/);
+  assert.match(appSource, /place\.id !== activeHeritageCountryId\)[\s\S]*?showCityHoverTooltip\(place, event\.latlng\);/);
+  assert.match(appSource, /place\.id !== activeHeritageCountryId\)[\s\S]*?hideCityHoverTooltip\(place\);/);
+  assert.match(appSource, /place\.id !== activeHeritageCountryId\)[\s\S]*?geojsonLayer\.resetStyle\(layer\);/);
+});
+
+test("zooming away from the selected country clears its highlight and heritage pins", () => {
+  assert.match(appSource, /function clearActiveCountrySelection\(\)/);
+  assert.match(appSource, /let activeHeritageSelectionZoom = null;/);
+  assert.match(appSource, /activeHeritageSelectionZoom = targetZoom;/);
+  assert.match(appSource, /activeHeritageSelectionZoom !== null && leafletMap\.getZoom\(\) < activeHeritageSelectionZoom[\s\S]*?clearActiveCountrySelection\(\);/);
+  assert.match(appSource, /leafletAttractionLayer\.clearLayers\(\);/);
+});
