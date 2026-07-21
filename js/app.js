@@ -649,8 +649,11 @@ function flyToAttraction(att) {
 const leafletMap = L.map("leaflet-container", {
   center: [20, 0],
   zoom: 2,
+  minZoom: 1,
   zoomControl: false,  // varsayılan sol üst kontrol butonlarımızla çakışıyor
   worldCopyJump: true, // yatay kaydırmada pinler kopyada da görünsün
+  maxBounds: [[180, -Infinity], [-180, Infinity]],
+  maxBoundsViscosity: 1,
   renderer: L.canvas({ padding: 0.5 }),
 });
 
@@ -679,9 +682,16 @@ function syncMapViewport() {
   });
 }
 
+function refreshVectorBaseMap() {
+  const vectorMap = leafletBaseGlLayer.getMaplibreMap();
+  vectorMap?.resize();
+  vectorMap?.triggerRepaint();
+}
+
 const resizeObserver = new ResizeObserver(syncMapViewport);
 resizeObserver.observe(el.leafletBox);
 window.addEventListener("resize", syncMapViewport);
+leafletMap.on("moveend zoomend", refreshVectorBaseMap);
 
 const mapWrapper = el.leafletBox.closest(".map-wrapper");
 mapWrapper?.addEventListener("transitionend", (event) => {

@@ -69,6 +69,20 @@ test("Leaflet and its vector basemap resize together", () => {
   assert.match(appSource, /event\.propertyName === "width"[\s\S]*?syncMapViewport\(\)/);
 });
 
+test("Leaflet stays within MapLibre's supported panning range", () => {
+  const mapSetup = appSource.match(/const leafletMap = L\.map\("leaflet-container", \{[\s\S]*?\n}\);/)?.[0] || "";
+  assert.match(mapSetup, /minZoom: 1/);
+  assert.match(mapSetup, /maxBounds: \[\[180, -Infinity\], \[-180, Infinity\]\]/);
+  assert.match(mapSetup, /maxBoundsViscosity: 1/);
+});
+
+test("vector basemap repaints immediately after a Leaflet move", () => {
+  assert.match(appSource, /function refreshVectorBaseMap\(\)/);
+  assert.match(appSource, /vectorMap\?\.resize\(\)/);
+  assert.match(appSource, /vectorMap\?\.triggerRepaint\(\)/);
+  assert.match(appSource, /leafletMap\.on\("moveend zoomend", refreshVectorBaseMap\)/);
+});
+
 test("country selection draws only that country's heritage pins", () => {
   assert.match(appSource, /function drawCountryHeritagePins\(place\)/);
   assert.match(appSource, /WORLD_HERITAGE_BY_ISO3\[iso3\] \|\| \[\]/);
