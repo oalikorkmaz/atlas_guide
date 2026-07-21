@@ -14,16 +14,20 @@ async function getJson(url) {
   return response.json();
 }
 
-function countryName(country) {
+function countryName(country, language = "en") {
+  if (language === "tr") {
+    return country.translations?.tur?.common || country.name?.common || country.cca3;
+  }
   return country.name?.common || country.cca3;
 }
 
 function countryDescription(country, capital) {
   const region = country.subregion || country.region || "the world";
   const name = countryName(country);
+  const trName = countryName(country, "tr");
   return {
     en: `${name} is in ${region}. Its capital, ${capital}, is the starting point for exploring the country's culture, history, and local landmarks.`,
-    tr: `${name}, ${region} bölgesinde yer alır. Başkenti ${capital}, ülkenin kültürünü, tarihini ve yerel duraklarını keşfetmek için başlangıç noktasıdır.`
+    tr: `${trName}, ${region} bölgesinde yer alır. Başkenti ${capital}, ülkenin kültürünü, tarihini ve yerel duraklarını keşfetmek için başlangıç noktasıdır.`
   };
 }
 
@@ -55,7 +59,7 @@ async function build() {
 
       return {
         id: `country_${country.cca3.toLowerCase()}`,
-        name: { en: countryName(country), tr: countryName(country) },
+        name: { en: countryName(country), tr: countryName(country, "tr") },
         region: { en: country.subregion || country.region || "World", tr: country.subregion || country.region || "Dünya" },
         category: "country",
         lat,

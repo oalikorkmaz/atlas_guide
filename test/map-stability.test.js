@@ -139,11 +139,14 @@ test("country heritage bar toggles selected-country pins without opening the sid
   assert.doesNotMatch(appSource.slice(appSource.indexOf("function toggleCountryHeritagePins"), appSource.indexOf("function openAttractionDetail")), /openSidebar|renderAttractionsList/);
 });
 
-test("quick search indexes every country from one letter and sorts alphabetically", () => {
+test("quick search uses the active language for country names", () => {
   assert.match(appSource, /const QUICK_SEARCH_SUGGESTIONS = \[\.\.\.QUICK_CITY_SUGGESTIONS, \.\.\.DESTINATIONS\.filter\(place => place\.category === "country"\)/);
   assert.match(appSource, /function normalizeSearchText\(value\)/);
-  assert.match(appSource, /searchNames\.some\(name => normalizeSearchText\(name\)\.startsWith\(normalizedQuery\)\)/);
+  assert.match(appSource, /searchNames: place\.name/);
+  assert.match(appSource, /const searchName = place\.searchNames\?\.\[currentLang\] \?\? place\.name/);
+  assert.match(appSource, /normalizeSearchText\(searchName\)\.startsWith\(normalizedQuery\)/);
   assert.match(appSource, /if \(query\.length < 1\)/);
   assert.match(appSource, /\.sort\(\(a, b\) => searchResultName\(a\)\.localeCompare\(searchResultName\(b\), "tr-TR"\)\)/);
   assert.match(appSource, /type: "country"/);
+  assert.match(worldBuildSource, /country\.translations\?\.tur\?\.common/);
 });

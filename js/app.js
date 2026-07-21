@@ -1409,12 +1409,12 @@ const QUICK_CITY_SUGGESTIONS = [
 ];
 
 // Yerel ülke indeksi, ağ yanıtını beklemeden tüm dünya ülkelerini önerir.
-// Her ülkenin Türkçe ve İngilizce adı ayrı ayrı aranabilir.
+// Ülke adı, seçili arayüz diliyle aynı dilde aranır ve gösterilir.
 const QUICK_SEARCH_SUGGESTIONS = [...QUICK_CITY_SUGGESTIONS, ...DESTINATIONS.filter(place => place.category === "country")
   .map(place => ({
     name: place.name.en,
     displayName: place.name,
-    searchNames: Object.values(place.name),
+    searchNames: place.name,
     lat: place.lat,
     lon: place.lng,
     type: "country"
@@ -1471,8 +1471,8 @@ function initializeMapSearch() {
 function getQuickSuggestions(query) {
   const normalizedQuery = normalizeSearchText(query);
   return QUICK_SEARCH_SUGGESTIONS.filter(place => {
-    const searchNames = place.searchNames || [place.name];
-    return searchNames.some(name => normalizeSearchText(name).startsWith(normalizedQuery));
+    const searchName = place.searchNames?.[currentLang] ?? place.name;
+    return normalizeSearchText(searchName).startsWith(normalizedQuery);
   }).sort((a, b) => searchResultName(a).localeCompare(searchResultName(b), "tr-TR"));
 }
 
