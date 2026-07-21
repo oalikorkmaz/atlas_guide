@@ -914,8 +914,10 @@ function showActiveCountryBoundary(place) {
       color: "#e8b84b",
       weight: 3.5,
       opacity: 1,
+      lineJoin: "round",
+      lineCap: "round",
       fillColor: "#e8b84b",
-      fillOpacity: 0.16,
+      fillOpacity: 0.08,
     });
   });
 }
@@ -1060,16 +1062,23 @@ function leafletFlyTo(place) {
   leafletMap.flyTo([place.lat, place.lng], 13, { duration: 1.8 });
 }
 
+const COUNTRY_FOCUS_MIN_ZOOM = 3.5;
+
 function leafletFlyToCountry(place) {
   const countryLayer = leafletCityPolygons.get(place.id);
   const bounds = countryLayer && countryLayer.getBounds && countryLayer.getBounds();
   if (bounds && bounds.isValid()) {
-    const targetZoom = Math.min(6, leafletMap.getBoundsZoom(bounds, false, L.point(28, 28)));
+    const boundsZoom = leafletMap.getBoundsZoom(bounds, false, L.point(28, 28));
+    const targetZoom = Math.max(COUNTRY_FOCUS_MIN_ZOOM, Math.min(6, boundsZoom));
     activeHeritageSelectionZoom = targetZoom;
+    if (boundsZoom < COUNTRY_FOCUS_MIN_ZOOM) {
+      leafletMap.flyTo([place.lat, place.lng], COUNTRY_FOCUS_MIN_ZOOM, { duration: 1.4 });
+      return;
+    }
     leafletMap.flyToBounds(bounds, { padding: [28, 28], maxZoom: 6, duration: 1.4 });
   } else {
-    activeHeritageSelectionZoom = 5;
-    leafletMap.flyTo([place.lat, place.lng], 5, { duration: 1.4 });
+    activeHeritageSelectionZoom = COUNTRY_FOCUS_MIN_ZOOM;
+    leafletMap.flyTo([place.lat, place.lng], COUNTRY_FOCUS_MIN_ZOOM, { duration: 1.4 });
   }
 }
 

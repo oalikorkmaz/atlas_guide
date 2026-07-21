@@ -14,9 +14,14 @@ async function getJson(url) {
   return response.json();
 }
 
+function titleCaseTurkishCountryName(name) {
+  if (!name) return name;
+  return name[0].toLocaleUpperCase("tr-TR") + name.slice(1);
+}
+
 function countryName(country, language = "en") {
   if (language === "tr") {
-    return country.translations?.tur?.common || country.name?.common || country.cca3;
+    return titleCaseTurkishCountryName(country.translations?.tur?.common || country.name?.common || country.cca3);
   }
   return country.name?.common || country.cca3;
 }

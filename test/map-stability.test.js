@@ -170,3 +170,24 @@ test("country search reveals only the selected country boundary", () => {
   assert.match(selectBlock, /showActiveCountryBoundary\(place\);/);
   assert.doesNotMatch(selectBlock, /drawCountryHeritagePins|renderCountryHeritagePins/);
 });
+
+test("active country boundaries use rounded, light styling without visual artifacts", () => {
+  const activeBoundaryBlock = appSource.match(/function showActiveCountryBoundary\(place\) \{[\s\S]*?\n}\r?\n\r?\nfunction clearActiveCountrySelection/)?.[0] || "";
+  assert.match(activeBoundaryBlock, /lineJoin: "round"/);
+  assert.match(activeBoundaryBlock, /lineCap: "round"/);
+  assert.match(activeBoundaryBlock, /fillOpacity: 0\.08/);
+});
+
+test("wide countries keep a readable focus scale", () => {
+  const countryFocusBlock = appSource.match(/function leafletFlyToCountry\(place\) \{[\s\S]*?\n}\r?\n\r?\n\/\* -+/)?.[0] || "";
+  assert.match(appSource, /const COUNTRY_FOCUS_MIN_ZOOM = 3\.5;/);
+  assert.match(countryFocusBlock, /const boundsZoom = leafletMap\.getBoundsZoom\(bounds, false, L\.point\(28, 28\)\);/);
+  assert.match(countryFocusBlock, /if \(boundsZoom < COUNTRY_FOCUS_MIN_ZOOM\)/);
+  assert.match(countryFocusBlock, /leafletMap\.flyTo\(\[place\.lat, place\.lng\], COUNTRY_FOCUS_MIN_ZOOM/);
+});
+
+test("Turkish country names are generated with an uppercase first letter", () => {
+  assert.match(worldBuildSource, /function titleCaseTurkishCountryName\(name\)/);
+  assert.match(worldBuildSource, /toLocaleUpperCase\("tr-TR"\)/);
+  assert.match(worldBuildSource, /return titleCaseTurkishCountryName\(country\.translations\?\.tur\?\.common/);
+});
