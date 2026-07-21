@@ -401,14 +401,6 @@ function updateBaseMapLabels(lang) {
 let currentPlace = null;
 
 
-// Auto-resize maps when their containers change size
-const resizeObserver = new ResizeObserver(() => {
-  if (leafletMap) {
-    leafletMap.invalidateSize();
-  }
-});
-resizeObserver.observe(el.leafletBox);
-
 /* ------------------------------------------------------------
    2b) HİYERARŞİK GEZİNME VE ÇEVRESEL NOKTALAR (ATTRACTIONS) MANTIĞI
    ------------------------------------------------------------ */
@@ -673,6 +665,29 @@ const leafletBaseGlLayer = L.maplibreGL({
 leafletBaseGlLayer.getMaplibreMap().on("load", () => {
   maplibreMapInstance = leafletBaseGlLayer.getMaplibreMap();
   updateBaseMapLabels(currentLang);
+});
+
+// Leaflet kapsayıcısı değiştiğinde vektör taban haritasını da yenile.
+// Aksi halde MapLibre canvas'ı eski boyutta kalıp boş bir alan bırakabilir.
+let mapResizeFrame = null;
+function syncMapViewport() {
+  if (mapResizeFrame) cancelAnimationFrame(mapResizeFrame);
+  mapResizeFrame = requestAnimationFrame(() => {
+    mapResizeFrame = null;
+    leafletMap.invalidateSize({ pan: false });
+    leafletBaseGlLayer.getMaplibreMap()?.resize();
+  });
+}
+
+const resizeObserver = new ResizeObserver(syncMapViewport);
+resizeObserver.observe(el.leafletBox);
+window.addEventListener("resize", syncMapViewport);
+
+const mapWrapper = el.leafletBox.closest(".map-wrapper");
+mapWrapper?.addEventListener("transitionend", (event) => {
+  if (event.target === mapWrapper && event.propertyName === "width") {
+    syncMapViewport();
+  }
 });
 
 // Aynı canvas pinleri Leaflet tarafında divIcon olarak kullan.

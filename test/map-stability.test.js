@@ -60,6 +60,15 @@ test("application starts with the Leaflet map runtime", () => {
   assert.doesNotMatch(appSource, /btn2d\.addEventListener/);
 });
 
+test("Leaflet and its vector basemap resize together", () => {
+  assert.match(appSource, /function syncMapViewport\(\)/);
+  assert.match(appSource, /leafletMap\.invalidateSize\(\{ pan: false \}\)/);
+  assert.match(appSource, /leafletBaseGlLayer\.getMaplibreMap\(\)\?\.resize\(\)/);
+  assert.match(appSource, /resizeObserver\.observe\(el\.leafletBox\)/);
+  assert.match(appSource, /mapWrapper\?\.addEventListener\("transitionend"/);
+  assert.match(appSource, /event\.propertyName === "width"[\s\S]*?syncMapViewport\(\)/);
+});
+
 test("country selection draws only that country's heritage pins", () => {
   assert.match(appSource, /function drawCountryHeritagePins\(place\)/);
   assert.match(appSource, /WORLD_HERITAGE_BY_ISO3\[iso3\] \|\| \[\]/);
