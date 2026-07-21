@@ -132,6 +132,8 @@ const IMAGE_FALLBACK =
 // Sık kullanılan DOM referansları
 const el = {
   leafletBox:      document.getElementById("leaflet-container"),
+  btnCountryHeritage: document.getElementById("btn-country-heritage"),
+  labelCountryHeritage: document.getElementById("label-country-heritage"),
   brandName:       document.getElementById("brand-name"),
   brandTag:        document.getElementById("brand-tagline"),
   langEn:          document.getElementById("btn-lang-en"),
@@ -206,6 +208,7 @@ let leafletSubMarkers = new Map();
 let leafletCustomPolyline = null;
 let activeHeritageCountryId = null;
 let activeHeritageSelectionZoom = null;
+let activeCountryHeritageGuide = null;
 const SHOW_ATTRACTION_MAP_PINS = true;
 
 /* ------------------------------------------------------------
@@ -736,6 +739,7 @@ function drawCountryHeritagePins(place) {
   const landmarks = (WORLD_HERITAGE_BY_ISO3[iso3] || [])
     .filter((landmark) => isPointInsideBoundary(landmark.lng, landmark.lat, place.boundaryGeoJSON));
   const heritageGuide = { ...place, attractions: landmarks };
+  updateCountryHeritageBar(heritageGuide);
 
   landmarks.forEach((landmark) => {
     const icon = L.divIcon({
@@ -913,6 +917,7 @@ function showActiveCountryBoundary(place) {
 function clearActiveCountrySelection() {
   activeHeritageCountryId = null;
   activeHeritageSelectionZoom = null;
+  updateCountryHeritageBar(null);
   leafletAttractionLayer.clearLayers();
   leafletSubMarkers.clear();
   resetCityBoundaryStyles();
@@ -1124,6 +1129,24 @@ function openSidebar(place) {
   openSidebarPanel();
 }
 
+function updateCountryHeritageBar(guide) {
+  activeCountryHeritageGuide = guide;
+  const isActive = Boolean(guide);
+  el.btnCountryHeritage.disabled = !isActive;
+  el.btnCountryHeritage.classList.toggle("is-active", isActive);
+  el.labelCountryHeritage.textContent = isActive
+    ? `${t("countryHeritage")} · ${loc(guide.name)}`
+    : t("countryHeritageEmpty");
+}
+
+function openCountryHeritageBar() {
+  if (!activeCountryHeritageGuide) return;
+  currentPlace = activeCountryHeritageGuide;
+  openSidebar(activeCountryHeritageGuide);
+  renderAttractionsList(activeCountryHeritageGuide);
+  renderCustomRouteInSidebar();
+}
+
 // Paneli seçilen TEKİL gezilecek yerin (attraction) verisiyle doldur.
 // fly:false → sadece dil değişiminde yeniden çizerken kamerayı oynatma.
 function openAttractionDetail(attraction, { fly = true } = {}) {
@@ -1254,6 +1277,7 @@ function applyLanguage(lang) {
   el.labelBackToCities.textContent = t("backToCities");
   el.attractionsTitle.textContent = t("attractionsTitle");
   el.labelBackToAttractions.textContent = t("backToAttractions");
+  updateCountryHeritageBar(activeCountryHeritageGuide);
 
   // Dil butonlarının aktiflik durumu
   el.langEn.classList.toggle("is-active", lang === "en");
@@ -1294,6 +1318,7 @@ function applyLanguage(lang) {
 
 el.langEn.addEventListener("click", () => applyLanguage("en"));
 el.langTr.addEventListener("click", () => applyLanguage("tr"));
+el.btnCountryHeritage.addEventListener("click", openCountryHeritageBar);
 
 // Yeni elemanların event dinleyicilerini bağla
 el.btnBucketList.addEventListener("click", () => {

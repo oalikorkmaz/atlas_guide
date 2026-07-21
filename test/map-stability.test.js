@@ -120,3 +120,16 @@ test("application runtime contains no Cesium or 3D mode branch", () => {
   assert.doesNotMatch(appSource, /\bactiveMode\b|\bsetMode\b/);
   assert.doesNotMatch(appSource, /if \(activeCustomRoute\.length > 1 && activeMode/);
 });
+
+test("country heritage bar is wired to the selected country's sidebar list", () => {
+  assert.match(htmlSource, /id="btn-country-heritage"/);
+  assert.match(appSource, /let activeCountryHeritageGuide = null;/);
+  assert.match(appSource, /function updateCountryHeritageBar\(guide\)/);
+  assert.match(appSource, /activeCountryHeritageGuide = guide;/);
+  assert.match(appSource, /updateCountryHeritageBar\(heritageGuide\);/);
+  assert.match(appSource, /activeCountryHeritageGuide = null;/);
+  assert.match(appSource, /updateCountryHeritageBar\(null\);/);
+  assert.match(appSource, /el\.btnCountryHeritage\.addEventListener\("click", openCountryHeritageBar\)/);
+  assert.match(appSource, /openSidebar\(activeCountryHeritageGuide\);/);
+  assert.match(appSource, /renderAttractionsList\(activeCountryHeritageGuide\);/);
+});
