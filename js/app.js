@@ -1413,6 +1413,7 @@ const COUNTRY_SEARCH_ZOOM = 5;
 // Ülke adı, seçili arayüz diliyle aynı dilde aranır ve gösterilir.
 const QUICK_SEARCH_SUGGESTIONS = [...QUICK_CITY_SUGGESTIONS, ...DESTINATIONS.filter(place => place.category === "country")
   .map(place => ({
+    id: place.id,
     name: place.name.en,
     displayName: place.name,
     searchNames: place.name,
@@ -1540,6 +1541,9 @@ function selectSearchResult(result, layer, list, map, input) {
   const lat = parseFloat(result.lat);
   const lon = parseFloat(result.lon);
   if (result.type === "country") {
+    const place = DESTINATIONS.find(place => place.id === result.id);
+    clearActiveCountrySelection();
+    if (place) showActiveCountryBoundary(place);
     map.flyTo([lat, lon], COUNTRY_SEARCH_ZOOM, { duration: 1.2 });
   } else {
     map.flyTo([lat, lon], 13, { duration: 1.2 });

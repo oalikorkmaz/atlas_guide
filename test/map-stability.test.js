@@ -161,3 +161,12 @@ test("keyboard country search highlights results and opens countries without her
   const selectBlock = appSource.match(/function selectSearchResult\([\s\S]*?\n}\r?\n\r?\nfunction searchNominatim/)?.[0] || "";
   assert.doesNotMatch(selectBlock, /focusPlace|drawCountryHeritagePins|openSidebar/);
 });
+
+test("country search reveals only the selected country boundary", () => {
+  assert.match(appSource, /id: place\.id,/);
+  const selectBlock = appSource.match(/function selectSearchResult\([\s\S]*?\n}\r?\n\r?\nfunction searchNominatim/)?.[0] || "";
+  assert.match(selectBlock, /const place = DESTINATIONS\.find\(place => place\.id === result\.id\)/);
+  assert.match(selectBlock, /clearActiveCountrySelection\(\);/);
+  assert.match(selectBlock, /showActiveCountryBoundary\(place\);/);
+  assert.doesNotMatch(selectBlock, /drawCountryHeritagePins|renderCountryHeritagePins/);
+});
