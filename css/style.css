@@ -673,6 +673,11 @@ body.sidebar-open .map-wrapper {
   border-top-color: var(--gold) !important;
 }
 
+.search-result.is-keyboard-selected {
+  background: var(--gold) !important;
+  color: var(--ink-deep) !important;
+}
+
 /* ---------- Sidebar Custom Route Planner ---------- */
 .sidebar__route-header {
   display: flex;

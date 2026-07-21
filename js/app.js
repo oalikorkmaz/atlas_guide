@@ -1407,6 +1407,7 @@ const QUICK_CITY_SUGGESTIONS = [
   { name: 'Amsterdam', lat: 52.3676, lon: 4.9041, type: 'city' },
   { name: 'Dubai', lat: 25.2048, lon: 55.2708, type: 'city' }
 ];
+const COUNTRY_SEARCH_ZOOM = 5;
 
 // Yerel ülke indeksi, ağ yanıtını beklemeden tüm dünya ülkelerini önerir.
 // Ülke adı, seçili arayüz diliyle aynı dilde aranır ve gösterilir.
@@ -1448,6 +1449,15 @@ function initializeMapSearch() {
   leafletMap.getContainer().appendChild(searchWrapper);
 
   let searchTimeout;
+  let quickResults = [];
+  let selectedSearchIndex = -1;
+
+  const renderQuickResults = () => {
+    renderSearchResults(quickResults, searchLayer, resultsList, leafletMap, searchInput, {
+      selectedIndex: selectedSearchIndex
+    });
+  };
+
   searchInput.addEventListener('input', (e) => {
     clearTimeout(searchTimeout);
     const query = e.target.value.trim();
@@ -1456,10 +1466,27 @@ function initializeMapSearch() {
       searchLayer.clearLayers();
       return;
     }
-    const quickSuggestions = getQuickSuggestions(query);
-    renderSearchResults(quickSuggestions, searchLayer, resultsList, leafletMap, searchInput);
-    if (!quickSuggestions.length) {
+    quickResults = getQuickSuggestions(query).slice(0, 5);
+    selectedSearchIndex = -1;
+    renderQuickResults();
+    if (!quickResults.length) {
       searchTimeout = setTimeout(() => searchNominatim(query, searchLayer, resultsList, leafletMap, searchInput), 400);
+    }
+  });
+
+  searchInput.addEventListener('keydown', (event) => {
+    if (!quickResults.length) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      selectedSearchIndex = (selectedSearchIndex + 1) % quickResults.length;
+      renderQuickResults();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      selectedSearchIndex = (selectedSearchIndex - 1 + quickResults.length) % quickResults.length;
+      renderQuickResults();
+    } else if (event.key === 'Enter' && selectedSearchIndex >= 0) {
+      event.preventDefault();
+      selectSearchResult(quickResults[selectedSearchIndex], searchLayer, resultsList, leafletMap, searchInput);
     }
   });
 
@@ -1480,7 +1507,7 @@ function searchResultName(result) {
   return result.displayName?.[currentLang] ?? result.name;
 }
 
-function renderSearchResults(results, layer, list, map, input) {
+function renderSearchResults(results, layer, list, map, input, { selectedIndex = -1 } = {}) {
   list.innerHTML = '';
   layer.clearLayers();
 
@@ -1490,7 +1517,7 @@ function renderSearchResults(results, layer, list, map, input) {
   }
 
   list.style.display = 'block';
-  results.slice(0, 5).forEach(r => {
+  results.slice(0, 5).forEach((r, index) => {
     const lat = parseFloat(r.lat);
     const lon = parseFloat(r.lon);
     const name = searchResultName(r);
@@ -1498,18 +1525,28 @@ function renderSearchResults(results, layer, list, map, input) {
       .bindPopup(`<strong>${name}</strong><br><small>${r.type}</small>`)
       .addTo(layer);
     const li = document.createElement('li');
+    li.className = 'search-result';
+    li.classList.toggle("is-keyboard-selected", index === selectedIndex);
     li.style.cssText = 'padding:10px 12px;border-bottom:1px solid #ffffff0a;cursor:pointer;color:#f2efe6;font-size:13px;font-weight:500;transition:background 160ms;';
     li.textContent = name;
     li.addEventListener('mouseover', () => li.style.background = 'rgba(232, 184, 75, 0.1)');
     li.addEventListener('mouseout', () => li.style.background = 'transparent');
-    li.addEventListener('click', () => {
-      map.flyTo([lat, lon], 13, { duration: 1.2 });
-      list.style.display = 'none';
-      input.value = '';
-      layer.clearLayers();
-    });
+    li.addEventListener('click', () => selectSearchResult(r, layer, list, map, input));
     list.appendChild(li);
   });
+}
+
+function selectSearchResult(result, layer, list, map, input) {
+  const lat = parseFloat(result.lat);
+  const lon = parseFloat(result.lon);
+  if (result.type === "country") {
+    map.flyTo([lat, lon], COUNTRY_SEARCH_ZOOM, { duration: 1.2 });
+  } else {
+    map.flyTo([lat, lon], 13, { duration: 1.2 });
+  }
+  list.style.display = 'none';
+  input.value = '';
+  layer.clearLayers();
 }
 
 function searchNominatim(query, layer, list, map, input) {

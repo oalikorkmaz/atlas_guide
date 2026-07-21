@@ -150,3 +150,14 @@ test("quick search uses the active language for country names", () => {
   assert.match(appSource, /type: "country"/);
   assert.match(worldBuildSource, /country\.translations\?\.tur\?\.common/);
 });
+
+test("keyboard country search highlights results and opens countries without heritage pins", () => {
+  assert.match(appSource, /searchInput\.addEventListener\('keydown'/);
+  assert.match(appSource, /classList\.toggle\("is-keyboard-selected", index === selectedIndex\)/);
+  assert.match(appSource, /const COUNTRY_SEARCH_ZOOM = 5;/);
+  assert.match(appSource, /function selectSearchResult\(result, layer, list, map, input\)/);
+  assert.match(appSource, /if \(result\.type === "country"\)/);
+  assert.match(appSource, /map\.flyTo\(\[lat, lon\], COUNTRY_SEARCH_ZOOM/);
+  const selectBlock = appSource.match(/function selectSearchResult\([\s\S]*?\n}\r?\n\r?\nfunction searchNominatim/)?.[0] || "";
+  assert.doesNotMatch(selectBlock, /focusPlace|drawCountryHeritagePins|openSidebar/);
+});
