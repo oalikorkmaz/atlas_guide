@@ -740,8 +740,13 @@ function drawCountryHeritagePins(place) {
     .filter((landmark) => isPointInsideBoundary(landmark.lng, landmark.lat, place.boundaryGeoJSON));
   const heritageGuide = { ...place, attractions: landmarks };
   updateCountryHeritageBar(heritageGuide);
+}
 
-  landmarks.forEach((landmark) => {
+function renderCountryHeritagePins(guide) {
+  leafletAttractionLayer.clearLayers();
+  leafletSubMarkers.clear();
+
+  guide.attractions.forEach((landmark) => {
     const icon = L.divIcon({
       className: "",
       html: `<div class="sub-pin">${getPinSvg(landmark.category || "antik")}</div>`,
@@ -753,7 +758,7 @@ function drawCountryHeritagePins(place) {
       title: loc(landmark.name),
     }).addTo(leafletAttractionLayer).on("click", (event) => {
       L.DomEvent.stopPropagation(event);
-      currentPlace = heritageGuide;
+      currentPlace = guide;
       openAttractionDetail(landmark);
     });
     leafletSubMarkers.set(landmark.id, marker);
@@ -1139,12 +1144,14 @@ function updateCountryHeritageBar(guide) {
     : t("countryHeritageEmpty");
 }
 
-function openCountryHeritageBar() {
+function toggleCountryHeritagePins() {
   if (!activeCountryHeritageGuide) return;
-  currentPlace = activeCountryHeritageGuide;
-  openSidebar(activeCountryHeritageGuide);
-  renderAttractionsList(activeCountryHeritageGuide);
-  renderCustomRouteInSidebar();
+  if (leafletAttractionLayer.getLayers().length > 0) {
+    leafletAttractionLayer.clearLayers();
+    leafletSubMarkers.clear();
+    return;
+  }
+  renderCountryHeritagePins(activeCountryHeritageGuide);
 }
 
 // Paneli seçilen TEKİL gezilecek yerin (attraction) verisiyle doldur.
@@ -1318,7 +1325,7 @@ function applyLanguage(lang) {
 
 el.langEn.addEventListener("click", () => applyLanguage("en"));
 el.langTr.addEventListener("click", () => applyLanguage("tr"));
-el.btnCountryHeritage.addEventListener("click", openCountryHeritageBar);
+el.btnCountryHeritage.addEventListener("click", toggleCountryHeritagePins);
 
 // Yeni elemanların event dinleyicilerini bağla
 el.btnBucketList.addEventListener("click", () => {

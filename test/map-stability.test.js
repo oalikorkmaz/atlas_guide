@@ -121,7 +121,7 @@ test("application runtime contains no Cesium or 3D mode branch", () => {
   assert.doesNotMatch(appSource, /if \(activeCustomRoute\.length > 1 && activeMode/);
 });
 
-test("country heritage bar is wired to the selected country's sidebar list", () => {
+test("country heritage bar toggles selected-country pins without opening the sidebar", () => {
   assert.match(htmlSource, /id="btn-country-heritage"/);
   assert.match(appSource, /let activeCountryHeritageGuide = null;/);
   assert.match(appSource, /function updateCountryHeritageBar\(guide\)/);
@@ -129,7 +129,9 @@ test("country heritage bar is wired to the selected country's sidebar list", () 
   assert.match(appSource, /updateCountryHeritageBar\(heritageGuide\);/);
   assert.match(appSource, /activeCountryHeritageGuide = null;/);
   assert.match(appSource, /updateCountryHeritageBar\(null\);/);
-  assert.match(appSource, /el\.btnCountryHeritage\.addEventListener\("click", openCountryHeritageBar\)/);
-  assert.match(appSource, /openSidebar\(activeCountryHeritageGuide\);/);
-  assert.match(appSource, /renderAttractionsList\(activeCountryHeritageGuide\);/);
+  assert.match(appSource, /function renderCountryHeritagePins\(guide\)/);
+  assert.match(appSource, /function toggleCountryHeritagePins\(\)/);
+  assert.match(appSource, /el\.btnCountryHeritage\.addEventListener\("click", toggleCountryHeritagePins\)/);
+  assert.match(appSource, /leafletAttractionLayer\.clearLayers\(\);/);
+  assert.doesNotMatch(appSource.slice(appSource.indexOf("function toggleCountryHeritagePins"), appSource.indexOf("function openAttractionDetail")), /openSidebar|renderAttractionsList/);
 });
