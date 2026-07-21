@@ -1139,7 +1139,7 @@ function updateCountryHeritageBar(guide) {
   if (activeCountryHeritageGuide !== guide) countryHeritagePinsVisible = false;
   activeCountryHeritageGuide = guide;
   const isActive = Boolean(guide);
-  el.btnCountryHeritage.disabled = !isActive;
+  el.btnCountryHeritage.setAttribute("aria-disabled", String(!isActive));
   el.btnCountryHeritage.classList.toggle("is-active", isActive && countryHeritagePinsVisible);
   el.labelCountryHeritage.textContent = isActive
     ? `${t("countryHeritage")} · ${loc(guide.name)}`

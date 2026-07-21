@@ -127,7 +127,15 @@ body.sidebar-open .map-wrapper {
   opacity: 0.68;
   transition: color 160ms ease, background 160ms ease, border-color 160ms ease, opacity 160ms ease;
 }
-.country-heritage-bar:disabled { pointer-events: none; }
+.country-heritage-bar[aria-disabled="true"] { pointer-events: auto; }
+.country-heritage-bar:hover {
+  color: var(--ink-deep);
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 10px 30px #e8b84b66;
+  cursor: pointer;
+  opacity: 1;
+}
 .country-heritage-bar.is-active {
   color: var(--ink-deep);
   background: var(--gold);
