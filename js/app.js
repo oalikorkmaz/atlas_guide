@@ -1451,7 +1451,7 @@ function initializeMapSearch() {
   searchInput.addEventListener('input', (e) => {
     clearTimeout(searchTimeout);
     const query = e.target.value.trim();
-    if (query.length < 2) {
+    if (query.length < 1) {
       resultsList.style.display = 'none';
       searchLayer.clearLayers();
       return;
@@ -1473,16 +1473,7 @@ function getQuickSuggestions(query) {
   return QUICK_SEARCH_SUGGESTIONS.filter(place => {
     const searchNames = place.searchNames || [place.name];
     return searchNames.some(name => normalizeSearchText(name).startsWith(normalizedQuery));
-  }).sort((a, b) => searchSuggestionRank(a, normalizedQuery) - searchSuggestionRank(b, normalizedQuery)
-    || searchResultName(a).localeCompare(searchResultName(b), "tr-TR"));
-}
-
-function searchSuggestionRank(place, normalizedQuery) {
-  const searchNames = place.searchNames || [place.name];
-  return Math.min(...searchNames
-    .map(normalizeSearchText)
-    .filter(name => name.startsWith(normalizedQuery))
-    .map(name => name.length));
+  }).sort((a, b) => searchResultName(a).localeCompare(searchResultName(b), "tr-TR"));
 }
 
 function searchResultName(result) {
