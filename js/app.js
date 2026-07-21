@@ -1408,6 +1408,26 @@ const QUICK_CITY_SUGGESTIONS = [
   { name: 'Dubai', lat: 25.2048, lon: 55.2708, type: 'city' }
 ];
 
+// Yerel ülke indeksi, ağ yanıtını beklemeden tüm dünya ülkelerini önerir.
+// Her ülkenin Türkçe ve İngilizce adı ayrı ayrı aranabilir.
+const QUICK_SEARCH_SUGGESTIONS = [...QUICK_CITY_SUGGESTIONS, ...DESTINATIONS.filter(place => place.category === "country")
+  .map(place => ({
+    name: place.name.en,
+    displayName: place.name,
+    searchNames: Object.values(place.name),
+    lat: place.lat,
+    lon: place.lng,
+    type: "country"
+  }))
+];
+
+function normalizeSearchText(value) {
+  return String(value)
+    .toLocaleLowerCase("tr-TR")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+}
+
 function initializeMapSearch() {
   if (typeof leafletMap === 'undefined') return;
 
@@ -1436,8 +1456,11 @@ function initializeMapSearch() {
       searchLayer.clearLayers();
       return;
     }
-    renderSearchResults(getQuickSuggestions(query), searchLayer, resultsList, leafletMap, searchInput);
-    searchTimeout = setTimeout(() => searchNominatim(query, searchLayer, resultsList, leafletMap, searchInput), 400);
+    const quickSuggestions = getQuickSuggestions(query);
+    renderSearchResults(quickSuggestions, searchLayer, resultsList, leafletMap, searchInput);
+    if (!quickSuggestions.length) {
+      searchTimeout = setTimeout(() => searchNominatim(query, searchLayer, resultsList, leafletMap, searchInput), 400);
+    }
   });
 
   document.addEventListener('click', (e) => {
@@ -1446,10 +1469,24 @@ function initializeMapSearch() {
 }
 
 function getQuickSuggestions(query) {
-  const normalizedQuery = query.toLocaleLowerCase('tr-TR');
-  return QUICK_CITY_SUGGESTIONS.filter(place =>
-    place.name.toLocaleLowerCase('tr-TR').startsWith(normalizedQuery)
-  );
+  const normalizedQuery = normalizeSearchText(query);
+  return QUICK_SEARCH_SUGGESTIONS.filter(place => {
+    const searchNames = place.searchNames || [place.name];
+    return searchNames.some(name => normalizeSearchText(name).startsWith(normalizedQuery));
+  }).sort((a, b) => searchSuggestionRank(a, normalizedQuery) - searchSuggestionRank(b, normalizedQuery)
+    || searchResultName(a).localeCompare(searchResultName(b), "tr-TR"));
+}
+
+function searchSuggestionRank(place, normalizedQuery) {
+  const searchNames = place.searchNames || [place.name];
+  return Math.min(...searchNames
+    .map(normalizeSearchText)
+    .filter(name => name.startsWith(normalizedQuery))
+    .map(name => name.length));
+}
+
+function searchResultName(result) {
+  return result.displayName?.[currentLang] ?? result.name;
 }
 
 function renderSearchResults(results, layer, list, map, input) {
@@ -1465,12 +1502,13 @@ function renderSearchResults(results, layer, list, map, input) {
   results.slice(0, 5).forEach(r => {
     const lat = parseFloat(r.lat);
     const lon = parseFloat(r.lon);
+    const name = searchResultName(r);
     L.circleMarker([lat, lon], {radius:8,fillColor:'#e8b84b',color:'#f2efe6',weight:2,opacity:0.9,fillOpacity:0.7})
-      .bindPopup(`<strong>${r.name}</strong><br><small>${r.type}</small>`)
+      .bindPopup(`<strong>${name}</strong><br><small>${r.type}</small>`)
       .addTo(layer);
     const li = document.createElement('li');
     li.style.cssText = 'padding:10px 12px;border-bottom:1px solid #ffffff0a;cursor:pointer;color:#f2efe6;font-size:13px;font-weight:500;transition:background 160ms;';
-    li.textContent = r.name;
+    li.textContent = name;
     li.addEventListener('mouseover', () => li.style.background = 'rgba(232, 184, 75, 0.1)');
     li.addEventListener('mouseout', () => li.style.background = 'transparent');
     li.addEventListener('click', () => {

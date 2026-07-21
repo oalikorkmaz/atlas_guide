@@ -138,3 +138,11 @@ test("country heritage bar toggles selected-country pins without opening the sid
   assert.match(appSource, /leafletAttractionLayer\.clearLayers\(\);/);
   assert.doesNotMatch(appSource.slice(appSource.indexOf("function toggleCountryHeritagePins"), appSource.indexOf("function openAttractionDetail")), /openSidebar|renderAttractionsList/);
 });
+
+test("quick search indexes every country in both Turkish and English", () => {
+  assert.match(appSource, /const QUICK_SEARCH_SUGGESTIONS = \[\.\.\.QUICK_CITY_SUGGESTIONS, \.\.\.DESTINATIONS\.filter\(place => place\.category === "country"\)/);
+  assert.match(appSource, /function normalizeSearchText\(value\)/);
+  assert.match(appSource, /searchNames\.some\(name => normalizeSearchText\(name\)\.startsWith\(normalizedQuery\)\)/);
+  assert.match(appSource, /searchSuggestionRank\(a, normalizedQuery\) - searchSuggestionRank\(b, normalizedQuery\)/);
+  assert.match(appSource, /type: "country"/);
+});
