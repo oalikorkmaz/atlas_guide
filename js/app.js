@@ -209,6 +209,7 @@ let leafletCustomPolyline = null;
 let activeHeritageCountryId = null;
 let activeHeritageSelectionZoom = null;
 let activeCountryHeritageGuide = null;
+let countryHeritagePinsVisible = false;
 const SHOW_ATTRACTION_MAP_PINS = true;
 
 /* ------------------------------------------------------------
@@ -1135,10 +1136,11 @@ function openSidebar(place) {
 }
 
 function updateCountryHeritageBar(guide) {
+  if (activeCountryHeritageGuide !== guide) countryHeritagePinsVisible = false;
   activeCountryHeritageGuide = guide;
   const isActive = Boolean(guide);
   el.btnCountryHeritage.disabled = !isActive;
-  el.btnCountryHeritage.classList.toggle("is-active", isActive);
+  el.btnCountryHeritage.classList.toggle("is-active", isActive && countryHeritagePinsVisible);
   el.labelCountryHeritage.textContent = isActive
     ? `${t("countryHeritage")} · ${loc(guide.name)}`
     : t("countryHeritageEmpty");
@@ -1147,11 +1149,15 @@ function updateCountryHeritageBar(guide) {
 function toggleCountryHeritagePins() {
   if (!activeCountryHeritageGuide) return;
   if (leafletAttractionLayer.getLayers().length > 0) {
+    countryHeritagePinsVisible = false;
     leafletAttractionLayer.clearLayers();
     leafletSubMarkers.clear();
+    updateCountryHeritageBar(activeCountryHeritageGuide);
     return;
   }
   renderCountryHeritagePins(activeCountryHeritageGuide);
+  countryHeritagePinsVisible = leafletAttractionLayer.getLayers().length > 0;
+  updateCountryHeritageBar(activeCountryHeritageGuide);
 }
 
 // Paneli seçilen TEKİL gezilecek yerin (attraction) verisiyle doldur.

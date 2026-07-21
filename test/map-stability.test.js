@@ -131,6 +131,9 @@ test("country heritage bar toggles selected-country pins without opening the sid
   assert.match(appSource, /updateCountryHeritageBar\(null\);/);
   assert.match(appSource, /function renderCountryHeritagePins\(guide\)/);
   assert.match(appSource, /function toggleCountryHeritagePins\(\)/);
+  assert.match(appSource, /let countryHeritagePinsVisible = false;/);
+  assert.match(appSource, /classList\.toggle\("is-active", isActive && countryHeritagePinsVisible\)/);
+  assert.match(appSource, /countryHeritagePinsVisible = false;[\s\S]*?leafletAttractionLayer\.clearLayers\(\);/);
   assert.match(appSource, /el\.btnCountryHeritage\.addEventListener\("click", toggleCountryHeritagePins\)/);
   assert.match(appSource, /leafletAttractionLayer\.clearLayers\(\);/);
   assert.doesNotMatch(appSource.slice(appSource.indexOf("function toggleCountryHeritagePins"), appSource.indexOf("function openAttractionDetail")), /openSidebar|renderAttractionsList/);
