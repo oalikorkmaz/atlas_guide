@@ -1,9 +1,12 @@
 # Atlas Guide — World Travel Guide & Route Planner
 
 Varsayılan dil **İngilizce**; sağ üstteki EN/TR düğmeleriyle anında dil değiştirilir
-(tercih `localStorage`'da saklanır). Yeni dil eklemek için `js/i18n.js` içindeki
-`UI_STRINGS`'e ve `js/data.js`'teki metin alanlarına yeni dil anahtarları ekleyin;
-eksik çeviriler otomatik olarak İngilizceye düşer.
+(tercih `localStorage`'da saklanır). Yeni bir dil eklemek için `js/i18n.js` içindeki
+`UI_STRINGS`'e dil anahtarını ekleyin. Uygulamanın yerelleştirilmiş yer metinleri
+`js/turkiye-81-data.js`, `js/world-data.js` ve `js/world-heritage-data.js` dosyalarından
+yüklenir; dünya ve UNESCO çıktıları oluşturulduğu için yeni dil desteğini önce ilgili
+oluşturma betiklerine ekleyin, sonra veri dosyalarını yeniden üretin. Eksik çeviriler
+otomatik olarak İngilizceye düşer.
 
 Tamamen **ücretsiz ve açık kaynaklı** kütüphanelerle çalışan interaktif gezi rehberi.
 **Hiçbir API anahtarı, token veya üyelik gerektirmez.**
