@@ -114,3 +114,9 @@ test("zooming away from the selected country clears its highlight and heritage p
   assert.match(appSource, /activeHeritageSelectionZoom !== null && leafletMap\.getZoom\(\) < activeHeritageSelectionZoom[\s\S]*?clearActiveCountrySelection\(\);/);
   assert.match(appSource, /leafletAttractionLayer\.clearLayers\(\);/);
 });
+
+test("application runtime contains no Cesium or 3D mode branch", () => {
+  assert.doesNotMatch(appSource, /\bCesium\b/);
+  assert.doesNotMatch(appSource, /\bactiveMode\b|\bsetMode\b/);
+  assert.doesNotMatch(appSource, /if \(activeCustomRoute\.length > 1 && activeMode/);
+});
