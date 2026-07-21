@@ -2,7 +2,7 @@
 
 Varsayılan dil **İngilizce**; sağ üstteki EN/TR düğmeleriyle anında dil değiştirilir
 (tercih `localStorage`'da saklanır). Yeni dil eklemek için `js/i18n.js` içindeki
-`UI_STRINGS`'e ve `js/data.js`'teki metin alanlarına yeni dil anahtarı eklemek yeterlidir;
+`UI_STRINGS`'e ve `js/data.js`'teki metin alanlarına yeni dil anahtarları ekleyin;
 eksik çeviriler otomatik olarak İngilizceye düşer.
 
 Tamamen **ücretsiz ve açık kaynaklı** kütüphanelerle çalışan interaktif gezi rehberi.
@@ -12,50 +12,56 @@ Tamamen **ücretsiz ve açık kaynaklı** kütüphanelerle çalışan interaktif
 
 | Katman | Teknoloji | Not |
 |---|---|---|
-| 3D Küre | [CesiumJS](https://cesium.com/platform/cesiumjs/) 1.119 (CDN) | ion token **kullanılmaz**; uydu katmanı ücretsiz Esri World Imagery |
-| 2D Harita | [Leaflet](https://leafletjs.com/) 1.9.4 (CDN) | OpenStreetMap altlığı |
+| Harita | [Leaflet](https://leafletjs.com/) 1.9.4 (CDN) | Uygulamanın tek harita çalışma zamanı |
+| Vektör altlık | [MapLibre GL Leaflet binding](https://github.com/maplibre/maplibre-gl-leaflet) | OpenFreeMap vektör altlığını Leaflet'e ekler |
 | Arayüz | HTML5 + özel CSS3 (glassmorphism) + Vanilla JS (ES6+) | Framework yok |
 
 ## Çalıştırma
 
-Herhangi bir statik sunucu yeterlidir:
+Uygulama yerel Node sunucusuyla çalışır. `8123` portunu kullanmak için:
 
-```bash
-# Seçenek 1 (Node)
-npx http-server -p 8123 .
-
-# Seçenek 2 (Python)
-python -m http.server 8123
+```powershell
+$env:PORT = 8123
+npm start
 ```
 
-Ardından `http://localhost:8123` adresini açın. (`index.html` dosyasına çift
-tıklayarak `file://` üzerinden açmak da çoğu tarayıcıda çalışır.)
+Ardından [http://localhost:8123](http://localhost:8123) adresini açın. Sunucu portu
+ayarlanmazsa `npm start` varsayılan olarak `3000` portunu kullanır.
 
 ## Özellikler
 
-- **3D Küre ↔ 2D Harita geçişi** — sol üstteki butonlarla; pinler iki modda da senkron.
-- **Kategoriye özel illüstrasyon pinler** — cami, antik tapınak, sıcak hava balonu,
-  traverten ve kule için el çizimi düz-tasarım (flat) SVG ikonlar; tek kaynaktan hem
-  Cesium billboard'ı hem Leaflet divIcon olarak kullanılır, hover'da büyür.
-- **Otomatik küre dönüşü** — 3D modda küre boştayken yavaşça döner; etkileşimde durur,
-  12 sn sonra devam eder (yakın zoom'da devreye girmez).
-- **Pine tıkla → yumuşak uçuş** — Cesium `camera.flyTo` / Leaflet `map.flyTo` + sağ panel açılır.
-- **Sağ bilgi paneli** — mekan görseli, rehber açıklaması, "Nasıl Gidilir?" (Google Maps
-  yol tarifi yeni sekmede) ve gün gün **Önerilen Rehber Rotası** zaman çizelgesi.
-- **Erişilebilirlik** — klavye odak halkaları, `Escape` ile panel kapatma,
-  `prefers-reduced-motion` desteği, mobil uyumlu düzen.
+- **Ülke seçimi ve sınır vurgusu** — Dünya haritasından bir ülke seçildiğinde sınırı
+  vurgulanır, harita seçime odaklanır ve ilgili ayrıntılar kenar panelinde gösterilir.
+- **UNESCO Dünya Mirası pinleri** — Seçilen ülkenin UNESCO alanları haritada pin olarak
+  gösterilir; bir pine tıklamak ayrıntı panelini açar.
+- **İlgi noktaları ve rota** — Yerel ilgi noktaları seçilerek kişisel rota oluşturulur;
+  seçili duraklar sıralanır ve haritada bir çizgiyle birleştirilir.
+- **Bucket list** — Yerler "Gitmek istiyorum" listesine eklenip çıkarılabilir; liste
+  tarayıcının `localStorage` alanında saklanır.
+- **Erişilebilirlik ve uyumluluk** — Klavye odak halkaları, `Escape` ile panel kapatma,
+  `prefers-reduced-motion` desteği ve mobil uyumlu düzen içerir.
 
 ## Dosya Yapısı
 
 ```
-index.html      # İskelet: harita konteynerleri, kontroller, sidebar
-css/style.css   # Tema, glassmorphism, sidebar animasyonu, pin stili
-js/data.js      # DESTINATIONS dizisi (mock veri — 6 destinasyon)
-js/app.js       # Cesium + Leaflet kurulumu, pinler, mod geçişi, panel mantığı
+index.html                 # Sayfa iskeleti, Leaflet ve MapLibre CDN yüklemeleri
+css/style.css              # Tema, glassmorphism, sidebar animasyonu ve pin stili
+js/app.js                  # Leaflet kurulumu, ülke seçimi, pinler, rota ve panel mantığı
+js/i18n.js                 # İngilizce/Türkçe arayüz metinleri
+js/turkiye-81-data.js      # Oluşturulmuş Türkiye 81 il verisi
+js/world-data.js           # Oluşturulmuş dünya ülke ve geometri verisi
+js/world-heritage-data.js  # Oluşturulmuş, ülke bazlı UNESCO Dünya Mirası verisi
+server.js                  # Yerel statik dosya ve ülke-bölge API sunucusu
 ```
 
-## Yeni Destinasyon Ekleme
+## Veri Dosyalarını Yenileme
 
-`js/data.js` içindeki `DESTINATIONS` dizisine aynı şablonda bir nesne ekleyin
-(`id`, `name`, `region`, `lat`, `lng`, `image`, `description`, `itinerary`).
-Pinler her iki haritaya otomatik eklenir.
+Oluşturulmuş dünya ve UNESCO veri dosyalarını kaynaklardan yeniden üretmek için:
+
+```bash
+npm run build:world
+npm run build:heritage
+```
+
+Bu komutlar sırasıyla `js/world-data.js` ve `js/world-heritage-data.js` dosyalarını
+yeniler. `js/turkiye-81-data.js` uygulamanın Türkiye il verisini içerir.
