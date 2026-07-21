@@ -1,7 +1,6 @@
 /* ============================================================
    ATLAS REHBER — Uygulama Mantığı
-   3D Küre : CesiumJS  (ion token GEREKMEZ — ücretsiz Esri uydu katmanı)
-   2D Harita: Leaflet   (OpenFreeMap vektör altlık, dil bazlı Latin etiketler)
+   Harita: Leaflet (OpenFreeMap vektör altlık, dil bazlı Latin etiketler)
    ============================================================ */
 
 "use strict";
@@ -119,18 +118,6 @@ function getPinSvg(category) {
   return (PIN_ICONS[category] || PIN_ICON_DEFAULT).trim();
 }
 
-// Cesium billboard'ları resim URL'si bekler → SVG'yi data-URI yap
-const pinUriCache = new Map();
-function getPinDataUri(category) {
-  if (!pinUriCache.has(category)) {
-    pinUriCache.set(
-      category,
-      "data:image/svg+xml;charset=utf-8," + encodeURIComponent(getPinSvg(category))
-    );
-  }
-  return pinUriCache.get(category);
-}
-
 // Görsel yüklenemezse gösterilecek zarif yedek (harici istek yok)
 const IMAGE_FALLBACK =
   "data:image/svg+xml;charset=utf-8," +
@@ -144,12 +131,7 @@ const IMAGE_FALLBACK =
 
 // Sık kullanılan DOM referansları
 const el = {
-  cesiumBox:       document.getElementById("cesium-container"),
   leafletBox:      document.getElementById("leaflet-container"),
-  btn3d:           document.getElementById("btn-3d"),
-  btn2d:           document.getElementById("btn-2d"),
-  label3d:         document.getElementById("label-3d"),
-  label2d:         document.getElementById("label-2d"),
   brandName:       document.getElementById("brand-name"),
   brandTag:        document.getElementById("brand-tagline"),
   langEn:          document.getElementById("btn-lang-en"),
@@ -199,14 +181,6 @@ const el = {
   btnToggleRoute:  document.getElementById("btn-toggle-route"),
 };
 
-// Aktif görünüm modu: "3d" | "2d"
-let activeMode = "2d";
-let viewer = null;
-
-// Rota çizim katmanları
-let leafletRouteLayer = null;
-let cesiumRouteDataSource = null;
-
 // Hiyerarşik Gezinme Durumları
 let currentLevel = "country"; // "country" | "city"
 let leafletCityLayer = null;
@@ -215,7 +189,6 @@ let leafletAdm1Layer = null;
 let activeCountry = null;
 let countryRegionRequestId = 0;
 let maplibreMapInstance = null;
-let cesiumCityDataSource = null;
 let leafletCityPolygons = new Map();
 
 // Sidebar içi görünüm durumu: hangi bilgi gösteriliyor?
@@ -231,7 +204,6 @@ let navOrigin = "cities";
 let activeCustomRoute = [];
 let leafletSubMarkers = new Map();
 let leafletCustomPolyline = null;
-let cesiumCustomPolylineEntity = null;
 let activeHeritageCountryId = null;
 let activeHeritageSelectionZoom = null;
 const SHOW_ATTRACTION_MAP_PINS = true;
@@ -269,20 +241,12 @@ function toggleBucketItem(id) {
 }
 
 function updateMapMarkersForBucket(placeId) {
-  const isSaved = isBucketItem(placeId);
   const place = DESTINATIONS.find(d => d.id === placeId);
   if (!place) return;
 
   // 2D: şehir sınırı etiketindeki kalp önekini güncelle
   if (hoveredCityId === placeId) {
     cityHoverTooltip.setContent(cityTooltipText(place));
-  }
-
-  // 3D: şehir etiketi ayrı bir entity olarak "__label" son ekiyle tutulur
-  const entity = cesiumCityDataSource && cesiumCityDataSource.entities.getById(`${placeId}__label`);
-  if (entity && entity.label) {
-    const baseName = loc(place.name);
-    entity.label.text = isSaved ? `❤️ ${baseName}` : baseName;
   }
 }
 
@@ -432,203 +396,9 @@ function updateBaseMapLabels(lang) {
 // Panelde açık olan mekan — dil değişince içerik yeniden çizilir
 let currentPlace = null;
 
-if (false) {
-/* ------------------------------------------------------------
-   1) CESIUM — 3D KÜRE (token'sız kurulum)
-   ------------------------------------------------------------ */
-
-// Ion servislerine hiç dokunmuyoruz; tüm katmanlar açık/ücretsiz kaynaklardan.
-Cesium.Ion.defaultAccessToken = undefined;
-
-const viewer = new Cesium.Viewer("cesium-container", {
-  // Ücretsiz Esri World Imagery uydu karoları (token gerektirmez)
-  baseLayer: new Cesium.ImageryLayer(
-    new Cesium.UrlTemplateImageryProvider({
-      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      credit: "Esri, Maxar, Earthstar Geographics",
-      maximumLevel: 19,
-    })
-  ),
-  // Düz elipsoit zemin: ion'a bağımlı World Terrain kullanılmaz
-  terrainProvider: new Cesium.EllipsoidTerrainProvider(),
-
-  // Varsayılan widget'ları kapat → temiz, uygulamaya özgü arayüz
-  baseLayerPicker: false,
-  geocoder: false,            // (ion tabanlıdır, kapalı kalmalı)
-  timeline: false,
-  animation: false,
-  sceneModePicker: false,
-  homeButton: false,
-  navigationHelpButton: false,
-  fullscreenButton: false,
-  infoBox: false,             // bilgiyi kendi panelimizde gösteriyoruz
-  selectionIndicator: false,
-});
-
-// Atmosfer/uzay hissi: yıldızlar ve ufuk parlaması açık kalsın
-viewer.scene.globe.enableLighting = false;
-viewer.scene.globe.showGroundAtmosphere = true;
-
-// Açılış kamerası: dünya görünümü
-viewer.camera.setView({
-  destination: Cesium.Cartesian3.fromDegrees(0, 20, 25_000_000),
-});
-
-// Şehir pinlerini gruplayacak DataSource'u ekle
-cesiumCityDataSource = new Cesium.CustomDataSource("cities");
-viewer.dataSources.add(cesiumCityDataSource);
-
-// Pinleri küreye billboard olarak ekle; entity.id alanına
-// destinasyon kimliğini yazarak tıklamada geri okuyacağız.
-// GeoJSON Polygon/MultiPolygon geometrisinden dış halkaları (ring) düz koordinat
-// dizileri olarak döndürür. MultiPolygon, Boğaz gibi bir su yoluyla ikiye bölünen
-// İstanbul gibi şehirler için birden fazla ayrık parça (Avrupa/Asya yakası) içerir.
-function getBoundaryRings(geometry) {
-  const polygons = geometry.type === "MultiPolygon" ? geometry.coordinates : [geometry.coordinates];
-  return polygons.map((poly) => poly[0].flat()); // her poligonun dış halkası (delik yok)
-}
-
-DESTINATIONS.forEach((place) => {
-  if (place.category === "country" && place.boundaryGeoJSON) {
-
-  const rings = getBoundaryRings(place.boundaryGeoJSON.geometry);
-
-  // Her ayrık parça için bir poligon entity'si; hepsi aynı "cityId" özelliğini
-  // taşır ki tıklama/hover kodu tek bir şehre ait olduklarını anlayabilsin.
-  rings.forEach((ring, index) => {
-    const positions = Cesium.Cartesian3.fromDegreesArray(ring);
-    cesiumCityDataSource.entities.add({
-      id: index === 0 ? place.id : `${place.id}__boundary${index}`,
-      properties: { cityId: place.id },
-      polygon: {
-        hierarchy: new Cesium.PolygonHierarchy(positions),
-        material: Cesium.Color.fromCssColorString("#e8b84b").withAlpha(0.18),
-        outline: true,
-        outlineColor: Cesium.Color.fromCssColorString("#e8b84b"),
-        outlineWidth: 2,
-        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
-      },
-    });
-  });
-
-  }
-
-  // Sınırların ortasında tek bir isim etiketi (koyu lacivert arka planlı, altın çerçeveli)
-  cesiumCityDataSource.entities.add({
-    id: `${place.id}__label`,
-    properties: { cityId: place.id },
-    position: Cesium.Cartesian3.fromDegrees(place.lng, place.lat),
-    label: {
-      text: (isBucketItem(place.id) ? "❤️ " : "") + loc(place.name),
-      font: "600 13px Manrope, sans-serif",
-      fillColor: Cesium.Color.WHITE,
-      backgroundColor: Cesium.Color.fromCssColorString("#0b1026"),
-      showBackground: true,
-      backgroundPadding: new Cesium.Cartesian2(10, 6),
-      outlineColor: Cesium.Color.fromCssColorString("#e8b84b"),
-      outlineWidth: 1.5,
-      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-      show: false,
-      disableDepthTestDistance: Number.POSITIVE_INFINITY
-    }
-  });
-});
-
-// Küre üzerinde tıklama: pin yakalanırsa odaklan + paneli aç
-const cesiumClick = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
-cesiumClick.setInputAction((movement) => {
-  const picked = viewer.scene.pick(movement.position);
-  if (!Cesium.defined(picked) || !picked.id) return;
-  const pickedEntity = picked.id;
-
-  // Şehir sınırı (çok parçalı olabilir) veya şehir etiketi mi? "cityId" özelliği
-  // hangi parçaya tıklanırsa tıklansın aynı şehri işaret eder.
-  const cityIdProp = pickedEntity.properties && pickedEntity.properties.cityId;
-  if (cityIdProp) {
-    const place = DESTINATIONS.find((d) => d.id === cityIdProp.getValue());
-    if (place && currentLevel === "country") {
-      focusPlace(place);
-    }
-    return;
-  }
-
-  // Bir alt nokta (attraction) pini mi?
-  const entityId = pickedEntity.id;
-  if (currentPlace && currentPlace.attractions && typeof entityId === "string") {
-    const prefix = `${currentPlace.id}_sub_`;
-    if (entityId.startsWith(prefix)) {
-      const attId = entityId.substring(prefix.length);
-      const att = currentPlace.attractions.find(s => s.id === attId);
-      if (att) {
-        openAttractionDetail(att);
-      }
-    }
-  }
-}, Cesium.ScreenSpaceEventType.LEFT_CLICK);
-
-// --- Hover efekti (3D): imleç pin veya poligon üzerine gelince ---
-let hoveredEntity = null;
-let hoveredCityLabel = null;
-cesiumClick.setInputAction((movement) => {
-  const picked = viewer.scene.pick(movement.endPosition);
-  const entity = Cesium.defined(picked) && picked.id ? picked.id : null;
-
-  if (entity === hoveredEntity) return; // aynı öğedeyiz, işlem yok
-
-  // Önceki öğeyi normale döndür
-  if (hoveredEntity) {
-    if (hoveredEntity.billboard) {
-      hoveredEntity.billboard.scale = 1.0;
-    }
-    if (hoveredEntity.polygon) {
-      hoveredEntity.polygon.material = Cesium.Color.fromCssColorString("#e8b84b").withAlpha(0.18);
-    }
-  }
-
-  // Yeni öğeyi vurgula
-  hoveredEntity = entity;
-  if (hoveredCityLabel) {
-    hoveredCityLabel.show = false;
-    hoveredCityLabel = null;
-  }
-  if (hoveredEntity) {
-    if (hoveredEntity.billboard) {
-      hoveredEntity.billboard.scale = 1.18;
-    }
-    if (hoveredEntity.polygon) {
-      hoveredEntity.polygon.material = Cesium.Color.fromCssColorString("#ffffff").withAlpha(0.35); // Hover'da beyaz parlat
-    }
-    const cityIdProp = hoveredEntity.properties && hoveredEntity.properties.cityId;
-    const cityId = cityIdProp && cityIdProp.getValue();
-    const labelEntity = cityId && cesiumCityDataSource.entities.getById(`${cityId}__label`);
-    if (labelEntity && labelEntity.label) {
-      labelEntity.label.show = true;
-      hoveredCityLabel = labelEntity.label;
-    }
-  }
-  viewer.canvas.style.cursor = hoveredEntity ? "pointer" : "default";
-}, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
-
-// Kamerayı yumuşak animasyonla noktaya uçur (3D)
-function cesiumFlyTo(place) {
-  viewer.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(place.lng, place.lat - 0.35, 60_000),
-    orientation: {
-      heading: 0,
-      pitch: Cesium.Math.toRadians(-55), // hafif eğik, sinematik bakış
-      roll: 0,
-    },
-    duration: 2.6,
-  });
-}
-}
 
 // Auto-resize maps when their containers change size
 const resizeObserver = new ResizeObserver(() => {
-  if (viewer) {
-    viewer.resize();
-  }
   if (leafletMap) {
     leafletMap.invalidateSize();
   }
@@ -658,19 +428,9 @@ function toggleLevel(level, place = null) {
 
     // 2. Şehir pinlerini göster
     syncCityBoundaryVisibility();
-    if (cesiumCityDataSource) {
-      cesiumCityDataSource.show = true;
-    }
 
     // 3. Uzaktan/Ülkeden bakış açısına uç
-    if (activeMode === "3d") {
-      viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(0, 20, 25_000_000),
-        duration: 1.8,
-      });
-    } else {
-      leafletMap.flyTo([20, 0], 2, { duration: 1.8 });
-    }
+    leafletMap.flyTo([20, 0], 2, { duration: 1.8 });
 
     // 4. Paneli kapat
     closeSidebar();
@@ -682,10 +442,6 @@ function toggleLevel(level, place = null) {
     if (leafletAdm1Layer) {
       leafletMap.removeLayer(leafletAdm1Layer);
     }
-    if (cesiumCityDataSource) {
-      cesiumCityDataSource.show = false;
-    }
-
     // 2. Gezilecek alt noktaları haritaya çiz
     drawLeafletAttractions(place);
 
@@ -703,10 +459,6 @@ function clearRoutes() {
   }
   leafletCustomPolyline = null;
 
-  if (cesiumCustomPolylineEntity) {
-    viewer.entities.remove(cesiumCustomPolylineEntity);
-    cesiumCustomPolylineEntity = null;
-  }
   activeCustomRoute = [];
 }
 
@@ -746,49 +498,6 @@ function drawLeafletAttractions(place) {
   });
 }
 
-function drawCesiumAttractions(place) {
-  if (cesiumRouteDataSource) {
-    viewer.dataSources.remove(cesiumRouteDataSource);
-    cesiumRouteDataSource = null;
-  }
-  if (cesiumCustomPolylineEntity) {
-    viewer.entities.remove(cesiumCustomPolylineEntity);
-    cesiumCustomPolylineEntity = null;
-  }
-
-  if (!SHOW_ATTRACTION_MAP_PINS) return;
-  if (!place.attractions || place.attractions.length === 0) return;
-
-  cesiumRouteDataSource = new Cesium.CustomDataSource("attractions");
-  viewer.dataSources.add(cesiumRouteDataSource);
-
-  place.attractions.forEach((att) => {
-    const position = Cesium.Cartesian3.fromDegrees(att.lng, att.lat);
-    cesiumRouteDataSource.entities.add({
-      id: `${place.id}_sub_${att.id}`,
-      position: position,
-      billboard: {
-        image: getPinDataUri(att.category || "antik"),
-        width: 28,
-        height: 28,
-        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
-      },
-      label: {
-        text: loc(att.name),
-        font: "500 11px Manrope, sans-serif",
-        fillColor: Cesium.Color.fromCssColorString("#f2efe6"),
-        outlineColor: Cesium.Color.fromCssColorString("#0b1026"),
-        outlineWidth: 2,
-        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-        pixelOffset: new Cesium.Cartesian2(0, -32),
-        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
-      },
-    });
-  });
-}
 
 function toggleAttractionInRoute(att) {
   const index = activeCustomRoute.findIndex((item) => item.id === att.id);
@@ -831,62 +540,19 @@ function updateAttractionVisuals(att) {
       }
     }
   }
-
-  // Cesium Entity güncelle
-  if (currentPlace) {
-    const entityId = `${currentPlace.id}_sub_${attId}`;
-    const entity = cesiumRouteDataSource && cesiumRouteDataSource.entities.getById(entityId);
-    if (entity) {
-      const baseName = loc(att.name);
-      if (isSelected) {
-        if (entity.label) entity.label.text = `[${orderIndex}] ${baseName}`;
-        if (entity.billboard) {
-          entity.billboard.color = Cesium.Color.fromCssColorString("#e8b84b");
-        }
-      } else {
-        if (entity.label) entity.label.text = baseName;
-        if (entity.billboard) {
-          entity.billboard.color = Cesium.Color.WHITE;
-        }
-      }
-    }
-  }
 }
 
 function redrawCustomRouteLines() {
-  // 2D Rota Çizgisi
   if (leafletCustomPolyline && leafletMap.hasLayer(leafletCustomPolyline)) {
     leafletMap.removeLayer(leafletCustomPolyline);
   }
   leafletCustomPolyline = null;
 
-  if (activeCustomRoute.length > 1 && activeMode === "3d") {
-    const latLngs = activeCustomRoute.map((item) => [item.lat, item.lng]);
-    leafletCustomPolyline = L.polyline(latLngs, {
-      color: "#e8b84b",
-      weight: 4,
-      opacity: 0.8,
-      dashArray: "6, 8",
-    }).addTo(leafletMap);
-  }
-
-  // 3D Rota Çizgisi
-  if (cesiumCustomPolylineEntity) {
-    viewer.entities.remove(cesiumCustomPolylineEntity);
-    cesiumCustomPolylineEntity = null;
-  }
   if (activeCustomRoute.length > 1) {
-    const positions = Cesium.Cartesian3.fromDegreesArray(
-      activeCustomRoute.flatMap((item) => [item.lng, item.lat])
-    );
-    cesiumCustomPolylineEntity = viewer.entities.add({
-      polyline: {
-        positions: positions,
-        width: 4,
-        material: Cesium.Color.fromCssColorString("#e8b84b").withAlpha(0.8),
-        clampToGround: true,
-      },
-    });
+    leafletCustomPolyline = L.polyline(
+      activeCustomRoute.map((item) => [item.lat, item.lng]),
+      { color: "#e8b84b", weight: 4, opacity: 0.8, dashArray: "6, 8" }
+    ).addTo(leafletMap);
   }
 }
 
@@ -975,16 +641,9 @@ function renderAttractionsList(city) {
   });
 }
 
-// Kamerayı tek bir gezilecek yere yumuşakça yaklaştır (3D/2D)
+// Kamerayı tek bir gezilecek yere yumuşakça yaklaştır
 function flyToAttraction(att) {
-  if (activeMode === "3d") {
-    viewer.camera.flyTo({
-      destination: Cesium.Cartesian3.fromDegrees(att.lng, att.lat, 8000),
-      duration: 1.0,
-    });
-  } else {
-    leafletMap.flyTo([att.lat, att.lng], 14, { duration: 1.0 });
-  }
+  leafletMap.flyTo([att.lat, att.lng], 14, { duration: 1.0 });
 }
 
 /* ------------------------------------------------------------
@@ -1094,13 +753,6 @@ function drawCountryHeritagePins(place) {
       openAttractionDetail(landmark);
     });
     leafletSubMarkers.set(landmark.id, marker);
-  });
-}
-
-function cesiumFlyToCountry(place) {
-  viewer.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(place.lng, place.lat, 3_000_000),
-    duration: 1.6,
   });
 }
 
@@ -1329,8 +981,6 @@ leafletMap.on("moveend", requestMapLayerSync);
 syncCityBoundaryVisibility();
 
 async function openCountryRegions(place, origin = "cities") {
-  if (activeMode !== "2d") return false;
-
   const iso3 = place.id.replace("country_", "").toUpperCase();
   const requestId = ++countryRegionRequestId;
   currentLevel = "regions";
@@ -1554,7 +1204,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ------------------------------------------------------------
-   4) ORTAK ODAKLANMA — pin tıklaması her iki modda aynı davranır
+   4) ORTAK ODAKLANMA
    ------------------------------------------------------------ */
 
 // origin: "cities" (haritadan/şehir sınırından tıklandı) | "bucket" (Gezi Listem'den açıldı)
@@ -1563,41 +1213,12 @@ function focusPlace(place, origin = "cities") {
   if (place.id.startsWith("country_")) {
     leafletMap.addLayer(leafletCityLayer);
     drawCountryHeritagePins(place);
-    if (activeMode === "3d") {
-      cesiumFlyToCountry(place);
-    } else {
-      leafletFlyToCountry(place);
-    }
+    leafletFlyToCountry(place);
     return;
   }
   navOrigin = origin;
   toggleLevel("city", place);
-
-  if (activeMode === "3d") {
-    cesiumFlyTo(place);
-  } else {
-    leafletFlyTo(place);
-  }
-}
-
-/* ------------------------------------------------------------
-   5) GÖRÜNÜM MODU GEÇİŞİ (3D Küre <-> 2D Harita)
-   ------------------------------------------------------------ */
-
-function setMode(mode) {
-  if (mode === activeMode) return;
-  activeMode = mode;
-
-  const is3d = mode === "3d";
-  el.cesiumBox.classList.toggle("is-visible", is3d);
-  el.leafletBox.classList.toggle("is-visible", !is3d);
-  el.btn3d.classList.toggle("is-active", is3d);
-  el.btn2d.classList.toggle("is-active", !is3d);
-
-  // Leaflet gizliyken boyut hesaplayamaz; görünür olunca yenile
-  if (!is3d) {
-    requestAnimationFrame(() => leafletMap.invalidateSize());
-  }
+  leafletFlyTo(place);
 }
 
 
@@ -1637,15 +1258,6 @@ function applyLanguage(lang) {
   // Dil butonlarının aktiflik durumu
   el.langEn.classList.toggle("is-active", lang === "en");
   el.langTr.classList.toggle("is-active", lang === "tr");
-
-  // 3D küre pin etiketleri (heart badge durumuna göre)
-  DESTINATIONS.forEach((place) => {
-    const entity = cesiumCityDataSource && cesiumCityDataSource.entities.getById(`${place.id}__label`);
-    if (entity && entity.label) {
-      const baseName = loc(place.name);
-      entity.label.text = isBucketItem(place.id) ? `❤️ ${baseName}` : baseName;
-    }
-  });
 
   // 2D sınır poligon etiketleri
   DESTINATIONS.forEach((place) => {

@@ -13,7 +13,7 @@ test("city-boundary interactivity never disables the shared canvas element", () 
 });
 
 test("failed ADM1 loads restore the country layer", () => {
-  const catchBlock = appSource.match(/catch \(error\) \{([\s\S]*?)\n  \}\n\n  return true;/)?.[1] || "";
+  const catchBlock = appSource.match(/catch \(error\) \{([\s\S]*?)\r?\n  \}\r?\n\r?\n  return true;/)?.[1] || "";
   assert.match(catchBlock, /leafletCityLayer\.addTo\(leafletMap\)/);
 });
 
@@ -38,7 +38,7 @@ test("world generation includes Turkey as a country boundary", () => {
 });
 
 test("country click only focuses the country and does not load ADM1 regions", () => {
-  const focusPlaceBlock = appSource.match(/function focusPlace\([\s\S]*?function setMode/)?.[0] || "";
+  const focusPlaceBlock = appSource.match(/function focusPlace\([\s\S]*?function applyLanguage/)?.[0] || "";
   assert.doesNotMatch(focusPlaceBlock, /openCountryRegions/);
   assert.match(focusPlaceBlock, /leafletFlyToCountry\(place\)/);
 });
@@ -54,8 +54,8 @@ test("the page loads only the Leaflet map engine", () => {
   assert.match(htmlSource, /id="leaflet-container"/);
 });
 
-test("application starts in Leaflet-only mode", () => {
-  assert.match(appSource, /let activeMode = "2d";/);
+test("application starts with the Leaflet map runtime", () => {
+  assert.match(appSource, /const leafletMap = L\.map\("leaflet-container"/);
   assert.doesNotMatch(appSource, /btn3d\.addEventListener/);
   assert.doesNotMatch(appSource, /btn2d\.addEventListener/);
 });
@@ -91,7 +91,7 @@ test("country heritage pins are restricted to the selected country boundary", ()
 });
 
 test("selecting a country keeps invisible country hit targets active", () => {
-  const focusBlock = appSource.slice(appSource.indexOf("function focusPlace"), appSource.indexOf("function setMode"));
+  const focusBlock = appSource.slice(appSource.indexOf("function focusPlace"), appSource.indexOf("function applyLanguage"));
   assert.match(focusBlock, /leafletMap\.addLayer\(leafletCityLayer\)/);
 });
 
