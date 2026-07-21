@@ -107,6 +107,16 @@ test("hovering another country reveals only its boundary while a country is sele
   assert.match(appSource, /place\.id !== activeHeritageCountryId\)[\s\S]*?geojsonLayer\.resetStyle\(layer\);/);
 });
 
+test("hovered country boundaries stay clear with softened line styling", () => {
+  const countryLayerBlock = appSource.match(/DESTINATIONS\.forEach\(\(place\) => \{[\s\S]*?const CITY_BOUNDARY_INTERACTIVE_MAX_ZOOM/)?.[0] || "";
+  assert.match(appSource, /const HOVER_COUNTRY_BOUNDARY_STYLE = \{/);
+  assert.match(appSource, /weight: 2\.5/);
+  assert.match(appSource, /lineJoin: "round"/);
+  assert.match(appSource, /lineCap: "round"/);
+  assert.match(appSource, /smoothFactor: 1\.5/);
+  assert.match(countryLayerBlock, /layer\.setStyle\(HOVER_COUNTRY_BOUNDARY_STYLE\)/);
+});
+
 test("zooming away from the selected country clears its highlight and heritage pins", () => {
   assert.match(appSource, /function clearActiveCountrySelection\(\)/);
   assert.match(appSource, /let activeHeritageSelectionZoom = null;/);

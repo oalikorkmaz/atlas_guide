@@ -780,6 +780,16 @@ function hideCityHoverTooltip(place) {
   leafletMap.removeLayer(cityHoverTooltip);
 }
 
+const HOVER_COUNTRY_BOUNDARY_STYLE = {
+  weight: 2.5,
+  opacity: 0.95,
+  fillOpacity: 0.14,
+  color: "#ffffff",
+  lineJoin: "round",
+  lineCap: "round",
+  smoothFactor: 1.5,
+};
+
 DESTINATIONS.forEach((place) => {
   if (place.category === "country" && place.boundaryGeoJSON) {
     const geojsonLayer = L.geoJSON(place.boundaryGeoJSON, {
@@ -796,22 +806,12 @@ DESTINATIONS.forEach((place) => {
         layer.on("mouseover", (event) => {
           if (activeHeritageCountryId) {
             if (place.id !== activeHeritageCountryId) {
-              layer.setStyle({
-                weight: 3,
-                opacity: 1,
-                fillOpacity: 0.12,
-                color: "#ffffff"
-              });
+              layer.setStyle(HOVER_COUNTRY_BOUNDARY_STYLE);
               showCityHoverTooltip(place, event.latlng);
             }
             return;
           }
-          layer.setStyle({
-            weight: 3.5,
-            opacity: 1,
-            fillOpacity: 0.28,
-            color: "#ffffff"
-          });
+          layer.setStyle(HOVER_COUNTRY_BOUNDARY_STYLE);
           showCityHoverTooltip(place, event.latlng);
         });
         layer.on("mousemove", (event) => {
